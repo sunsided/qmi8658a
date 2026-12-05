@@ -5,6 +5,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/sunsided/qmi8658a/compare/qmi8658a-registers-v0.1.2...qmi8658a-registers-v0.2.0) - 2026-12-05
+
 ### Changed
 
 - [**breaking**] Updated to `hardware-registers` 0.5. `REGISTER_ADDRESS` and `Backing` now come
