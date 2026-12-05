@@ -5,6 +5,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `read_fifo` returns 0 and leaves the FIFO untouched while both sensors are disabled. It
+  drained 6-byte chunks before, which `fifo_frames` could not decode.
+
 ## [0.1.2] - 2026-11-15
 
 [0.1.2]: https://github.com/sunsided/qmi8658a/releases/tag/v0.1.2

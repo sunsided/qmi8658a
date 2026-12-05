@@ -8,6 +8,10 @@ use qmi8658a::{
 use qmi8658a_sim::{FakeDelay, FakeI2c, MODEL_REVISION_ID, Qmi8658aModel};
 
 /// A driver on a fresh model, initialised, with both sensors at ±8 g / ±512 dps, 56 Hz.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a test helper: a failed bring-up must fail the test"
+)]
 fn running(model: &RefCell<Qmi8658aModel>) -> Qmi8658a<qmi8658a::I2cInterface<FakeI2c<'_>>> {
     let mut imu = Qmi8658a::new(FakeI2c::new(model));
     imu.init(&mut FakeDelay::new(model)).unwrap();
@@ -17,6 +21,7 @@ fn running(model: &RefCell<Qmi8658aModel>) -> Qmi8658a<qmi8658a::I2cInterface<Fa
     imu
 }
 
+/// Test: identity.
 #[test]
 fn identity() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -26,6 +31,7 @@ fn identity() {
     assert_eq!(imu.revision_id().unwrap(), MODEL_REVISION_ID);
 }
 
+/// Test: init resets and configures the interface.
 #[test]
 fn init_resets_and_configures_the_interface() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -69,6 +75,7 @@ impl embedded_hal::delay::DelayNs for NoDelay {
     fn delay_ns(&mut self, _: u32) {}
 }
 
+/// Test: init rejects other devices.
 #[test]
 fn init_rejects_other_devices() {
     let mut imu = Qmi8658a::new(Constant(0x68));
@@ -76,6 +83,7 @@ fn init_rejects_other_devices() {
     assert_eq!(imu.init(&mut NoDelay), Err(Error::WrongIdentity(0x68)));
 }
 
+/// Test: init fails on a missing device.
 #[test]
 fn init_fails_on_a_missing_device() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -83,12 +91,14 @@ fn init_fails_on_a_missing_device() {
     assert!(matches!(imu.init(&mut NoDelay), Err(Error::Bus(_))));
 }
 
+/// Test: reset times out without reset status.
 #[test]
 fn reset_times_out_without_reset_status() {
     let mut imu = Qmi8658a::new(Constant(0x00));
     assert_eq!(imu.reset(&mut NoDelay), Err(Error::Timeout));
 }
 
+/// Test: alternative address.
 #[test]
 fn alternative_address() {
     let model = RefCell::new(Qmi8658aModel::with_address(
@@ -99,6 +109,7 @@ fn alternative_address() {
     let _bus = imu.release();
 }
 
+/// Test: reset restores defaults.
 #[test]
 fn reset_restores_defaults() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -109,6 +120,7 @@ fn reset_restores_defaults() {
     assert_eq!(imu.accel_full_scale().unwrap(), AccelFullScale::G2);
 }
 
+/// Test: configuration.
 #[test]
 fn configuration() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -123,6 +135,7 @@ fn configuration() {
     assert_eq!(model.borrow().register(RegisterAddress::CTRL7), 0x01);
 }
 
+/// Test: full scale is read back by a new driver.
 #[test]
 fn full_scale_is_read_back_by_a_new_driver() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -132,14 +145,17 @@ fn full_scale_is_read_back_by_a_new_driver() {
     assert_eq!(imu.gyro_full_scale().unwrap(), GyroFullScale::Dps512);
 }
 
+/// Test: reads motion and temperature.
 #[test]
 fn reads_motion_and_temperature() {
     let model = RefCell::new(Qmi8658aModel::new());
     let mut imu = running(&model);
-    model.borrow_mut().set_acceleration_mg([1000, -500, 250]);
     model
         .borrow_mut()
-        .set_angular_rate_mdps([-90_000, 0, 512_000]);
+        .set_acceleration_mg([1_000_i32, -500_i32, 250_i32]);
+    model
+        .borrow_mut()
+        .set_angular_rate_mdps([-90_000_i32, 0_i32, 512_000_i32]);
     model.borrow_mut().set_temperature(25 * 256 + 64);
 
     assert!(!imu.status().unwrap().a_da());
@@ -157,10 +173,13 @@ fn reads_motion_and_temperature() {
     assert_eq!(imu.read_temperature().unwrap().celsius(), 25.25);
 }
 
+/// Test: burst reads need the interface configuration.
 #[test]
 fn burst_reads_need_the_interface_configuration() {
     let model = RefCell::new(Qmi8658aModel::new());
-    model.borrow_mut().set_acceleration_mg([1000, 0, 0]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([1_000_i32, 0_i32, 0_i32]);
     let mut imu = Qmi8658a::new(FakeI2c::new(&model));
     imu.set_accel(AccelFullScale::G2, AccelOdr::Hz897).unwrap();
     imu.set_sensors(true, false).unwrap();
@@ -173,6 +192,7 @@ fn burst_reads_need_the_interface_configuration() {
     assert_eq!(imu.read_acceleration().unwrap().raw, [16384, 0, 0]);
 }
 
+/// Test: data ready on int2.
 #[test]
 fn data_ready_on_int2() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -197,11 +217,14 @@ fn data_ready_on_int2() {
     assert!(ctrl1.int1_en() && !ctrl1.int2_en() && ctrl1.addr_ai());
 }
 
+/// Test: spi interface.
 #[test]
 fn spi_interface() {
     use qmi8658a_sim::FakeSpi;
     let model = RefCell::new(Qmi8658aModel::new());
-    model.borrow_mut().set_acceleration_mg([0, 0, -1000]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([0_i32, 0_i32, -1_000_i32]);
     let mut imu = Qmi8658a::new_spi(FakeSpi::new(&model));
     imu.init(&mut FakeDelay::new(&model)).unwrap();
     imu.set_accel(AccelFullScale::G4, AccelOdr::Hz897).unwrap();
@@ -211,6 +234,7 @@ fn spi_interface() {
     let _spi = imu.release();
 }
 
+/// Test: async driver.
 #[cfg(feature = "async")]
 #[test]
 fn async_driver() {
@@ -218,7 +242,7 @@ fn async_driver() {
     let model = RefCell::new(Qmi8658aModel::new());
     model
         .borrow_mut()
-        .set_angular_rate_mdps([10_000, 20_000, -30_000]);
+        .set_angular_rate_mdps([10_000_i32, 20_000_i32, -30_000_i32]);
     let mut imu = qmi8658a::asynch::Qmi8658a::new(FakeI2c::new(&model));
     block_on(async {
         imu.init(&mut FakeDelay::new(&model)).await.unwrap();
@@ -236,6 +260,7 @@ fn async_driver() {
     });
 }
 
+/// Test: ctrl9 command handshake.
 #[test]
 fn ctrl9_command_handshake() {
     use qmi8658a::registers::{Ctrl8, StatusInt};
@@ -255,6 +280,7 @@ fn ctrl9_command_handshake() {
     assert!(!model.borrow().int1_pin());
 }
 
+/// Test: ctrl9 command times out.
 #[test]
 fn ctrl9_command_times_out() {
     let mut imu = Qmi8658a::new(Constant(0x00));
@@ -264,11 +290,14 @@ fn ctrl9_command_times_out() {
     );
 }
 
+/// Test: fifo drain and frames.
 #[test]
 fn fifo_drain_and_frames() {
     use qmi8658a::{FifoMode, FifoSize};
     let model = RefCell::new(Qmi8658aModel::new());
-    model.borrow_mut().set_acceleration_mg([0, 0, 1000]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([0_i32, 0_i32, 1_000_i32]);
     let mut imu = Qmi8658a::new(FakeI2c::new(&model));
     let mut delay = FakeDelay::new(&model);
     imu.init(&mut delay).unwrap();
@@ -306,12 +335,40 @@ fn fifo_drain_and_frames() {
     assert_eq!(imu.read_fifo(&mut buffer, &mut delay).unwrap(), 0);
 }
 
+/// Test: with both sensors disabled, `read_fifo` drains nothing, since `fifo_frames` could
+/// not decode it.
+#[test]
+fn fifo_read_with_sensors_disabled() {
+    use qmi8658a::{FifoMode, FifoSize};
+    let model = RefCell::new(Qmi8658aModel::new());
+    let mut imu = Qmi8658a::new(FakeI2c::new(&model));
+    let mut delay = FakeDelay::new(&model);
+    imu.init(&mut delay).unwrap();
+    imu.set_fifo(FifoMode::Fifo, FifoSize::Samples16, 0)
+        .unwrap();
+    imu.set_accel(AccelFullScale::G4, AccelOdr::Hz897).unwrap();
+    imu.set_sensors(true, false).unwrap();
+    model.borrow_mut().tick(5_000);
+    imu.set_sensors(false, false).unwrap();
+    let level = imu.fifo_state().unwrap().bytes;
+    assert!(level > 0);
+
+    let mut buffer = [0; 16];
+    assert_eq!(imu.read_fifo(&mut buffer, &mut delay).unwrap(), 0);
+    assert_eq!(imu.fifo_state().unwrap().bytes, level);
+}
+
+/// Test: fifo six axis frames.
 #[test]
 fn fifo_six_axis_frames() {
     use qmi8658a::{FifoMode, FifoSize};
     let model = RefCell::new(Qmi8658aModel::new());
-    model.borrow_mut().set_acceleration_mg([500, 0, 0]);
-    model.borrow_mut().set_angular_rate_mdps([0, -90_000, 0]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([500_i32, 0_i32, 0_i32]);
+    model
+        .borrow_mut()
+        .set_angular_rate_mdps([0_i32, -90_000_i32, 0_i32]);
     let mut imu = running(&model);
     let mut delay = FakeDelay::new(&model);
     imu.set_fifo(FifoMode::Stream, FifoSize::Samples32, 0)
@@ -331,6 +388,7 @@ fn fifo_six_axis_frames() {
     assert_eq!(frames.count(), 1);
 }
 
+/// Test: configure engines restores sensors.
 #[test]
 fn configure_engines_restores_sensors() {
     use qmi8658a::{MotionConfig, PedometerConfig, TapConfig};
@@ -362,6 +420,7 @@ fn configure_engines_restores_sensors() {
     assert_eq!(model.borrow().register(RegisterAddress::CTRL7), 0x03);
 }
 
+/// Test: any motion on int1.
 #[test]
 fn any_motion_on_int1() {
     use qmi8658a::MotionConfig;
@@ -384,7 +443,9 @@ fn any_motion_on_int1() {
 
     model.borrow_mut().tick(1_000);
     assert!(!imu.motion_status().unwrap().any_motion());
-    model.borrow_mut().set_acceleration_mg([0, 800, 0]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([0_i32, 800_i32, 0_i32]);
     model.borrow_mut().tick(1_000);
     assert!(model.borrow().int1_pin());
     assert!(imu.motion_status().unwrap().any_motion());
@@ -392,6 +453,7 @@ fn any_motion_on_int1() {
     assert!(!model.borrow().int1_pin());
 }
 
+/// Test: tap and steps.
 #[test]
 fn tap_and_steps() {
     use qmi8658a::{PedometerConfig, TapConfig};
@@ -426,6 +488,7 @@ fn tap_and_steps() {
     assert_eq!(imu.step_count().unwrap(), 0);
 }
 
+/// Test: wake on motion.
 #[test]
 fn wake_on_motion() {
     use qmi8658a::WomConfig;
@@ -451,7 +514,9 @@ fn wake_on_motion() {
 
     model.borrow_mut().tick(10_000);
     assert!(!model.borrow().int1_pin());
-    model.borrow_mut().set_acceleration_mg([300, 0, 0]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([300_i32, 0_i32, 0_i32]);
     model.borrow_mut().tick(8_000);
     assert!(model.borrow().int1_pin());
     assert!(imu.motion_status().unwrap().wom());
@@ -461,6 +526,7 @@ fn wake_on_motion() {
     assert_eq!(model.borrow().register(RegisterAddress::CTRL7), 0x00);
 }
 
+/// Test: self tests pass and restore configuration.
 #[test]
 fn self_tests_pass_and_restore_configuration() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -491,12 +557,14 @@ fn self_tests_pass_and_restore_configuration() {
     assert_eq!(before, after);
 }
 
+/// Test: self test fails below the limits.
 #[test]
 fn self_test_fails_below_the_limits() {
     let model = RefCell::new(Qmi8658aModel::new());
-    model
-        .borrow_mut()
-        .set_self_test_response([250, -150, 300], [400_000, 400_000, -250_000]);
+    model.borrow_mut().set_self_test_response(
+        [250_i32, -150_i32, 300_i32],
+        [400_000_i32, 400_000_i32, -250_000_i32],
+    );
     let mut imu = Qmi8658a::new(FakeI2c::new(&model));
     let mut delay = FakeDelay::new(&model);
     imu.init(&mut delay).unwrap();
@@ -504,12 +572,14 @@ fn self_test_fails_below_the_limits() {
     assert!(!imu.self_test_gyro(&mut delay).unwrap().passed());
 }
 
+/// Test: self test times out.
 #[test]
 fn self_test_times_out() {
     let mut imu = Qmi8658a::new(Constant(0x00));
     assert_eq!(imu.self_test_gyro(&mut NoDelay), Err(Error::Timeout));
 }
 
+/// Test: gyro calibration and gains.
 #[test]
 fn gyro_calibration_and_gains() {
     use qmi8658a_sim::MODEL_GYRO_GAINS;
@@ -529,6 +599,7 @@ fn gyro_calibration_and_gains() {
     assert!(imu.calibrate_gyro(&mut delay).unwrap().accel_check());
 }
 
+/// Test: host delta offsets.
 #[test]
 fn host_delta_offsets() {
     let model = RefCell::new(Qmi8658aModel::new());
@@ -539,15 +610,21 @@ fn host_delta_offsets() {
         .unwrap();
     imu.apply_gyro_delta_offset([-64, 0, 0], &mut delay)
         .unwrap();
-    assert_eq!(model.borrow().offsets(), ([0, 0, 250], [-2_000, 0, 0]));
+    assert_eq!(
+        model.borrow().offsets(),
+        ([0_i32, 0_i32, 250_i32], [-2_000_i32, 0_i32, 0_i32])
+    );
 
-    model.borrow_mut().set_acceleration_mg([0, 0, 1000]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([0_i32, 0_i32, 1_000_i32]);
     model.borrow_mut().tick(18_000);
     let (accel, gyro) = imu.read_motion().unwrap();
     assert_eq!(accel.g(), [0.0, 0.0, 0.75]);
     assert_eq!(gyro.degrees_per_second(), [2.0, 0.0, 0.0]);
 }
 
+/// Test: async commands fifo and self test.
 #[cfg(feature = "async")]
 #[test]
 fn async_commands_fifo_and_self_test() {
@@ -580,13 +657,16 @@ fn async_commands_fifo_and_self_test() {
     });
 }
 
+/// Test: sensor frame conversion.
 #[cfg(feature = "coordinate-frame")]
 #[test]
 fn sensor_frame_conversion() {
     use coordinate_frame::NorthEastDown;
     use qmi8658a::SensorFrame;
     let model = RefCell::new(Qmi8658aModel::new());
-    model.borrow_mut().set_acceleration_mg([500, -250, 1000]);
+    model
+        .borrow_mut()
+        .set_acceleration_mg([500_i32, -250_i32, 1_000_i32]);
     let mut imu = running(&model);
     model.borrow_mut().tick(18_000);
 

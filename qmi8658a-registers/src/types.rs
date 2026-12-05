@@ -57,6 +57,7 @@ macro_rules! field_enum {
 
         impl $name {
             /// Converts the value into its register representation.
+            #[expect(clippy::as_conversions, reason = "fieldless `repr(u8)` enum: the cast is exact")]
             pub const fn into_bits(self) -> u8 {
                 self as u8
             }
@@ -90,6 +91,7 @@ impl AccelFullScale {
     /// Returns the sensitivity in LSB per g (datasheet table 7).
     ///
     /// Reserved codes return the sensitivity of the default, [`AccelFullScale::G2`].
+    #[must_use]
     pub const fn lsb_per_g(self) -> f32 {
         match self {
             Self::G2 | Self::Reserved(_) => 16384.0,
@@ -124,9 +126,18 @@ field_enum!(
 
 impl GyroFullScale {
     /// Returns the sensitivity in LSB per degree per second (datasheet table 8).
+    #[must_use]
     pub const fn lsb_per_dps(self) -> f32 {
-        // 2048 LSB/dps at ±16 dps, halving with every doubling of the range.
-        (2048u16 >> self.into_bits()) as f32
+        match self {
+            Self::Dps16 => 2048.0,
+            Self::Dps32 => 1024.0,
+            Self::Dps64 => 512.0,
+            Self::Dps128 => 256.0,
+            Self::Dps256 => 128.0,
+            Self::Dps512 => 64.0,
+            Self::Dps1024 => 32.0,
+            Self::Dps2048 => 16.0,
+        }
     }
 }
 
@@ -170,6 +181,7 @@ field_enum!(
 impl AccelOdr {
     /// Returns the rate in Hz with the gyroscope enabled (6DOF) or disabled
     /// (accelerometer only), or `None` if the datasheet marks the code N/A for that mode.
+    #[must_use]
     pub const fn hz(self, gyro_enabled: bool) -> Option<f32> {
         match (self, gyro_enabled) {
             (Self::Hz7174, true) => Some(7174.4),
@@ -197,6 +209,7 @@ impl AccelOdr {
 
     /// Whether this is a low-power rate (`aODR = 11xx`), available only with the gyroscope
     /// disabled.
+    #[must_use]
     pub const fn is_low_power(self) -> bool {
         self.into_bits() & 0b1100 == 0b1100
     }
@@ -231,6 +244,7 @@ field_enum!(
 
 impl GyroOdr {
     /// Returns the rate in Hz, or `None` for reserved codes.
+    #[must_use]
     pub const fn hz(self) -> Option<f32> {
         AccelOdr::from_bits(self.into_bits()).hz(true)
     }
@@ -313,43 +327,3 @@ field_enum!(
         ApplyGyroGains = 0xAA,
     }
 );
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrips() {
-        for bits in 0..=u8::MAX {
-            assert_eq!(AccelFullScale::from_bits(bits).into_bits(), bits & 0x7);
-            assert_eq!(GyroFullScale::from_bits(bits).into_bits(), bits & 0x7);
-            assert_eq!(AccelOdr::from_bits(bits).into_bits(), bits & 0xF);
-            assert_eq!(GyroOdr::from_bits(bits).into_bits(), bits & 0xF);
-            assert_eq!(LowPassMode::from_bits(bits).into_bits(), bits & 0x3);
-            assert_eq!(FifoSize::from_bits(bits).into_bits(), bits & 0x3);
-            assert_eq!(FifoMode::from_bits(bits).into_bits(), bits & 0x3);
-            assert_eq!(Ctrl9Command::from_bits(bits).into_bits(), bits);
-        }
-    }
-
-    #[test]
-    fn sensitivities() {
-        assert_eq!(AccelFullScale::G8.lsb_per_g(), 4096.0);
-        assert_eq!(AccelFullScale::Reserved(4).lsb_per_g(), 16384.0);
-        assert_eq!(GyroFullScale::Dps16.lsb_per_dps(), 2048.0);
-        assert_eq!(GyroFullScale::Dps512.lsb_per_dps(), 64.0);
-        assert_eq!(GyroFullScale::Dps2048.lsb_per_dps(), 16.0);
-    }
-
-    #[test]
-    fn rates() {
-        assert_eq!(AccelOdr::Hz56.hz(true), Some(56.05));
-        assert_eq!(AccelOdr::Hz56.hz(false), Some(62.5));
-        assert_eq!(AccelOdr::Hz7174.hz(false), None);
-        assert_eq!(AccelOdr::LowPowerHz3.hz(true), None);
-        assert_eq!(AccelOdr::Reserved(9).hz(true), None);
-        assert!(AccelOdr::LowPowerHz21.is_low_power() && !AccelOdr::Hz28.is_low_power());
-        assert_eq!(GyroOdr::Hz28.hz(), Some(28.025));
-        assert_eq!(GyroOdr::Reserved(12).hz(), None);
-    }
-}

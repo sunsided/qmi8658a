@@ -1,6 +1,6 @@
 # QMI8658A Wokwi custom chip
 
-Wraps the [`qmi8658a-sim`](../../qmi8658a-sim) behavioral model into a
+Wraps the [`qmi8658a-sim`](https://github.com/sunsided/qmi8658a/tree/main/qmi8658a-sim) behavioral model into a
 [Wokwi custom chip](https://docs.wokwi.com/chips-api/getting-started).
 
 ```sh

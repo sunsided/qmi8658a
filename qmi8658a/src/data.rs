@@ -3,7 +3,7 @@
 use qmi8658a_registers::{AccelFullScale, GyroFullScale, TEMPERATURE_LSB_PER_CELSIUS};
 
 /// Decodes three little-endian `i16` values.
-pub(crate) const fn i16x3(bytes: &[u8]) -> [i16; 3] {
+pub(crate) const fn i16x3(bytes: [u8; 6]) -> [i16; 3] {
     [
         i16::from_le_bytes([bytes[0], bytes[1]]),
         i16::from_le_bytes([bytes[2], bytes[3]]),
@@ -23,14 +23,16 @@ pub struct Acceleration {
 
 impl Acceleration {
     /// Decodes the six output bytes `AX_L` to `AZ_H` (little-endian, `CTRL1.BE = 0`).
+    #[must_use]
     pub const fn from_bytes(bytes: &[u8; 6], scale: AccelFullScale) -> Self {
         Self {
-            raw: i16x3(bytes),
+            raw: i16x3(*bytes),
             scale,
         }
     }
 
     /// Returns the X, Y and Z acceleration in g.
+    #[must_use]
     pub fn g(&self) -> [f32; 3] {
         self.raw.map(|v| f32::from(v) / self.scale.lsb_per_g())
     }
@@ -48,14 +50,16 @@ pub struct AngularRate {
 
 impl AngularRate {
     /// Decodes the six output bytes `GX_L` to `GZ_H` (little-endian, `CTRL1.BE = 0`).
+    #[must_use]
     pub const fn from_bytes(bytes: &[u8; 6], scale: GyroFullScale) -> Self {
         Self {
-            raw: i16x3(bytes),
+            raw: i16x3(*bytes),
             scale,
         }
     }
 
     /// Returns the X, Y and Z angular rate in degrees per second.
+    #[must_use]
     pub fn degrees_per_second(&self) -> [f32; 3] {
         self.raw.map(|v| f32::from(v) / self.scale.lsb_per_dps())
     }
@@ -71,6 +75,7 @@ pub struct Temperature {
 
 impl Temperature {
     /// Decodes `TEMP_L` and `TEMP_H` (little-endian, `CTRL1.BE = 0`).
+    #[must_use]
     pub const fn from_bytes(bytes: [u8; 2]) -> Self {
         Self {
             raw: i16::from_le_bytes(bytes),
@@ -78,6 +83,7 @@ impl Temperature {
     }
 
     /// Returns the temperature in °C: `TEMP_H + TEMP_L / 256` (datasheet 3.9).
+    #[must_use]
     pub fn celsius(&self) -> f32 {
         f32::from(self.raw) / TEMPERATURE_LSB_PER_CELSIUS
     }
@@ -87,6 +93,7 @@ impl Temperature {
 mod tests {
     use super::*;
 
+    /// Test: acceleration.
     #[test]
     fn acceleration() {
         let a = Acceleration::from_bytes(&[0x00, 0x10, 0x00, 0xF0, 0x00, 0x00], AccelFullScale::G8);
@@ -96,6 +103,7 @@ mod tests {
         assert_eq!(a.g()[0], 1.0);
     }
 
+    /// Test: angular rate.
     #[test]
     fn angular_rate() {
         let r = AngularRate::from_bytes(&[0x80, 0xE9, 0x40, 0x00, 0, 0], GyroFullScale::Dps512);
@@ -103,6 +111,7 @@ mod tests {
         assert_eq!(r.degrees_per_second(), [-90.0, 1.0, 0.0]);
     }
 
+    /// Test: temperature.
     #[test]
     fn temperature() {
         assert_eq!(Temperature::from_bytes([0x80, 0x19]).celsius(), 25.5);

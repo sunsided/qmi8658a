@@ -4,10 +4,9 @@ description = "A typed map of the QST QMI8658A IMU registers"
 categories = ["embedded", "hardware-support", "no-std"]
 keywords = ["embedded-hal", "qmi8658a", "imu", "accelerometer", "registers"]
 readme = "README.md"
-version.workspace = true
+version = "0.1.2"
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,12 +22,9 @@ bitfield-struct.workspace = true
 defmt = { workspace = true, optional = true }
 hardware-registers.workspace = true
 
-[package.metadata.release]
-tag = false
-pre-release-replacements = [
-    { file = "CHANGELOG.md", search = "## \\[Unreleased\\]", replace = "## [Unreleased]\n\n## [{{version}}] - {{date}}\n\n[{{version}}]: https://github.com/sunsided/qmi8658a/releases/tag/v{{version}}", exactly = 1 },
-]
+[dev-dependencies]
+proptest.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs", "--html-in-header", "docs/mermaid.html"]

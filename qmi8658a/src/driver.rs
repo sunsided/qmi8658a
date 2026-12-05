@@ -51,7 +51,9 @@ impl<E> From<E> for Error<E> {
 /// The full scales the driver uses to convert samples, if known.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Scales {
+    /// The full scale of the accelerometer.
     pub accel: Option<AccelFullScale>,
+    /// The full scale of the gyroscope.
     pub gyro: Option<GyroFullScale>,
 }
 
@@ -149,16 +151,28 @@ macro_rules! define_driver {
             // --- identification and reset ----------------------------------------------------
 
             /// Reads the `WHO_AM_I` register.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn who_am_i(&mut self) -> Result<u8, IFACE::Error> {
                 Ok(self.read_register::<WhoAmI>() $($await)* ?.ident())
             }
 
             /// Checks whether `WHO_AM_I` matches [`QMI8658A_WHO_AM_I`].
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn identify(&mut self) -> Result<bool, IFACE::Error> {
                 Ok(self.who_am_i() $($await)* ? == QMI8658A_WHO_AM_I)
             }
 
             /// Reads the `REVISION_ID` register.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn revision_id(&mut self) -> Result<u8, IFACE::Error> {
                 Ok(self.read_register::<RevisionId>() $($await)* ?.value())
             }
@@ -166,6 +180,10 @@ macro_rules! define_driver {
             /// Checks the identity, resets the device and configures the interface.
             ///
             /// Afterwards both sensors are off; enable them with [`Self::set_sensors`].
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn init<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 let id = self.who_am_i() $($await)* ?;
                 if id != QMI8658A_WHO_AM_I {
@@ -183,6 +201,10 @@ macro_rules! define_driver {
             /// Waits [`TURN_ON_TIME_MS`] first, then polls up to [`RESET_POLLS`] times.
             /// The reset restores the interface defaults (no auto-increment, big-endian), so
             /// call [`Self::configure_interface`] afterwards, or use [`Self::init`].
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn reset<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.write_register(Reset::new().with_value(SOFT_RESET_COMMAND)) $($await)* ?;
                 delay.delay_ms(TURN_ON_TIME_MS) $($await)*;
@@ -201,6 +223,10 @@ macro_rules! define_driver {
             /// burst reads of this driver need, and signals CTRL9 completion on
             /// `STATUSINT.CmdDone` only (`CTRL8.bit7`), so that INT1 stays free.
             /// Keeps the other `CTRL1` and `CTRL8` bits.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn configure_interface(&mut self) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl1| r.with_addr_ai(true).with_be(false)) $($await)* ?;
                 self.modify_register(|r: Ctrl8| r.with_ctrl9_handshake_type(true)) $($await)*
@@ -214,6 +240,10 @@ macro_rules! define_driver {
             ///
             /// Commands that take parameters read them from the CAL registers; write those
             /// first. Needs [`Self::configure_interface`] (done by [`Self::init`]).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn ctrl9_command<D: $delay>(&mut self, command: Ctrl9Command, delay: &mut D, timeout_ms: u32) -> Result<(), Error<IFACE::Error>> {
                 self.write_register(Ctrl9::new().with_cmd(command)) $($await)* ?;
                 self.wait_cmd_done(true, delay, timeout_ms) $($await)* ?;
@@ -234,6 +264,10 @@ macro_rules! define_driver {
             }
 
             /// Writes the eight CAL registers, `CAL1_L` to `CAL4_H`, in one burst.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn write_cal(&mut self, cal: [u8; 8]) -> Result<(), IFACE::Error> {
                 self.iface.write(qmi8658a_registers::RegisterAddress::CAL1_L.addr(), &cal) $($await)*
             }
@@ -251,17 +285,29 @@ macro_rules! define_driver {
             ///
             /// With both sensors enabled, the datasheet requires the same ODR for both (8.2).
             /// Outside bypass mode, the data-ready pulse is off (6.2).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_fifo(&mut self, mode: FifoMode, size: FifoSize, watermark: u8) -> Result<(), IFACE::Error> {
                 self.write_register(FifoWtmTh::new().with_value(watermark)) $($await)* ?;
                 self.write_register(FifoCtrl::new().with_fifo_mode(mode).with_fifo_size(size)) $($await)*
             }
 
             /// Routes the FIFO watermark interrupt to INT1 (`true`) or INT2 (`false`, the default).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_fifo_interrupt_pin(&mut self, int1: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl1| r.with_fifo_int_sel(int1)) $($await)*
             }
 
             /// Reads the FIFO status and fill level.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn fifo_state(&mut self) -> Result<FifoState, IFACE::Error> {
                 let mut bytes = [0; 2];
                 self.iface.read(qmi8658a_registers::RegisterAddress::FIFO_SMPL_CNT.addr(), &mut bytes) $($await)* ?;
@@ -269,43 +315,57 @@ macro_rules! define_driver {
             }
 
             /// Empties the FIFO and clears its flags (`CTRL_CMD_RST_FIFO`).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn reset_fifo<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.ctrl9_command(Ctrl9Command::ResetFifo, delay, CTRL9_TIMEOUT_MS) $($await)*
             }
 
             /// Enters FIFO read mode (`CTRL_CMD_REQ_FIFO`). New samples are dropped until
             /// read mode ends; [`Self::read_fifo`] does both.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn request_fifo<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.ctrl9_command(Ctrl9Command::RequestFifo, delay, CTRL9_TIMEOUT_MS) $($await)*
             }
 
             /// Drains whole samples from the FIFO into `buffer` and returns the number of bytes
-            /// read. Decode them with [`Self::fifo_frames`].
+            /// read. Decode them with [`Self::fifo_frames`]. With both sensors disabled, the
+            /// frame size is unknown, so nothing is drained and the result is 0.
             ///
             /// Follows datasheet 8.8: reads the fill level, enters read mode, reads
             /// `FIFO_DATA` in one burst, and leaves read mode. Address auto-increment is off
             /// during the burst, so that it stays on `FIFO_DATA` (16.1), and is restored
             /// afterwards, also on error.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_fifo<D: $delay>(&mut self, buffer: &mut [u8], delay: &mut D) -> Result<usize, Error<IFACE::Error>> {
                 let ctrl7 = self.read_register::<Ctrl7>() $($await)* ?;
-                let frame = FifoFrames::frame_len(ctrl7.a_en(), ctrl7.g_en()).max(6);
+                let frame = FifoFrames::frame_len(ctrl7.a_en(), ctrl7.g_en());
                 let level = usize::from(self.fifo_state() $($await)* ?.bytes);
-                let len = level.min(buffer.len()) / frame * frame;
-                if len == 0 {
+                let len = level.min(buffer.len()).checked_div(frame).unwrap_or(0).saturating_mul(frame);
+                let Some(window) = buffer.get_mut(..len).filter(|window| !window.is_empty()) else {
                     return Ok(0);
-                }
+                };
 
                 self.request_fifo(delay) $($await)* ?;
                 let ctrl1 = match self.read_register::<Ctrl1>() $($await)* {
                     Ok(ctrl1) => ctrl1,
                     Err(e) => {
-                        // Leave read mode even though the drain never started.
-                        let _ = self.modify_register(|r: FifoCtrl| r.with_fifo_rd_mode(false)) $($await)*;
+                        // Leave read mode even though the drain never started. The read error is
+                        // the one to report, so a failure to leave read mode is dropped.
+                        drop(self.modify_register(|r: FifoCtrl| r.with_fifo_rd_mode(false)) $($await)*);
                         return Err(e.into());
                     }
                 };
                 let result = match self.write_register(ctrl1.with_addr_ai(false)) $($await)* {
-                    Ok(()) => self.iface.read(qmi8658a_registers::RegisterAddress::FIFO_DATA.addr(), &mut buffer[..len]) $($await)*,
+                    Ok(()) => self.iface.read(qmi8658a_registers::RegisterAddress::FIFO_DATA.addr(), window) $($await)*,
                     Err(e) => Err(e),
                 };
 
@@ -319,6 +379,10 @@ macro_rules! define_driver {
 
             /// Decodes FIFO data read by [`Self::read_fifo`], with the enabled sensors and
             /// full scales. Reads `CTRL7`.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn fifo_frames<'a>(&mut self, data: &'a [u8]) -> Result<FifoFrames<'a>, IFACE::Error> {
                 let ctrl7 = self.read_register::<Ctrl7>() $($await)* ?;
                 let accel = if ctrl7.a_en() { Some(self.accel_full_scale() $($await)* ?) } else { None };
@@ -331,11 +395,19 @@ macro_rules! define_driver {
             /// Sets the accelerometer full scale and output data rate.
             ///
             /// Low-power rates ([`AccelOdr::is_low_power`]) need the gyroscope disabled.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_accel(&mut self, scale: AccelFullScale, odr: AccelOdr) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl2| r.with_a_fs(scale).with_a_odr(odr)) $($await)*
             }
 
             /// Sets the gyroscope full scale and output data rate.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_gyro(&mut self, scale: GyroFullScale, odr: GyroOdr) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl3| r.with_g_fs(scale).with_g_odr(odr)) $($await)*
             }
@@ -344,11 +416,19 @@ macro_rules! define_driver {
             ///
             /// The first data arrives after the turn-on time: 3 ms plus 3/ODR for the
             /// accelerometer, 150 ms plus 3/ODR for the gyroscope (datasheet tables 7 and 8).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_sensors(&mut self, accel: bool, gyro: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl7| r.with_a_en(accel).with_g_en(gyro)) $($await)*
             }
 
             /// Returns the accelerometer full scale. Reads `CTRL2` only if the driver does not know it.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn accel_full_scale(&mut self) -> Result<AccelFullScale, IFACE::Error> {
                 match self.scales.accel {
                     Some(scale) => Ok(scale),
@@ -361,6 +441,10 @@ macro_rules! define_driver {
             }
 
             /// Returns the gyroscope full scale. Reads `CTRL3` only if the driver does not know it.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn gyro_full_scale(&mut self) -> Result<GyroFullScale, IFACE::Error> {
                 match self.scales.gyro {
                     Some(scale) => Ok(scale),
@@ -375,6 +459,10 @@ macro_rules! define_driver {
             // --- interrupts ------------------------------------------------------------------
 
             /// Enables the INT1 and INT2 outputs (push-pull). Disabled outputs are high-Z.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_interrupt_outputs(&mut self, int1: bool, int2: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl1| r.with_int1_en(int1).with_int2_en(int2)) $($await)*
             }
@@ -383,6 +471,10 @@ macro_rules! define_driver {
             ///
             /// DRDY needs the FIFO in bypass mode (the default) and the INT2 output enabled
             /// with [`Self::set_interrupt_outputs`]. Its rising edge marks new data.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_data_ready_interrupt(&mut self, enabled: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl7| r.with_drdy_dis(!enabled)) $($await)*
             }
@@ -390,16 +482,28 @@ macro_rules! define_driver {
             // --- output data -----------------------------------------------------------------
 
             /// Reads `STATUS0`: new accelerometer and gyroscope data.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn status(&mut self) -> Result<Status0, IFACE::Error> {
                 self.read_register() $($await)*
             }
 
-            /// Reads `STATUSINT`. Outside SyncSample mode, bits 0 and 1 mirror INT2 and INT1.
+            /// Reads `STATUSINT`. Outside `SyncSample` mode, bits 0 and 1 mirror INT2 and INT1.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn status_int(&mut self) -> Result<StatusInt, IFACE::Error> {
                 self.read_register() $($await)*
             }
 
             /// Reads the accelerometer outputs in one burst.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_acceleration(&mut self) -> Result<Acceleration, IFACE::Error> {
                 let scale = self.accel_full_scale() $($await)* ?;
                 let mut bytes = [0; 6];
@@ -408,6 +512,10 @@ macro_rules! define_driver {
             }
 
             /// Reads the gyroscope outputs in one burst.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_angular_rate(&mut self) -> Result<AngularRate, IFACE::Error> {
                 let scale = self.gyro_full_scale() $($await)* ?;
                 let mut bytes = [0; 6];
@@ -417,19 +525,27 @@ macro_rules! define_driver {
 
             /// Reads the accelerometer and gyroscope outputs in one burst, so that both come
             /// from the same sample.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_motion(&mut self) -> Result<(Acceleration, AngularRate), IFACE::Error> {
                 let accel = self.accel_full_scale() $($await)* ?;
                 let gyro = self.gyro_full_scale() $($await)* ?;
-                let mut bytes = [0; 12];
+                let mut bytes = [0_u8; 12];
                 self.iface.read(qmi8658a_registers::RegisterAddress::AX_L.addr(), &mut bytes) $($await)* ?;
-                let (a, g) = bytes.split_at(6);
+                let [a0, a1, a2, a3, a4, a5, g0, g1, g2, g3, g4, g5] = bytes;
                 Ok((
-                    Acceleration { raw: $crate::data::i16x3(a), scale: accel },
-                    AngularRate { raw: $crate::data::i16x3(g), scale: gyro },
+                    Acceleration::from_bytes(&[a0, a1, a2, a3, a4, a5], accel),
+                    AngularRate::from_bytes(&[g0, g1, g2, g3, g4, g5], gyro),
                 ))
             }
 
             /// Reads the temperature.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_temperature(&mut self) -> Result<Temperature, IFACE::Error> {
                 let mut bytes = [0; 2];
                 self.iface.read(qmi8658a_registers::RegisterAddress::TEMP_L.addr(), &mut bytes) $($await)* ?;
@@ -458,35 +574,59 @@ macro_rules! define_driver {
 
             /// Configures any-, no- and significant-motion detection (datasheet 9.4).
             /// Disables the sensors meanwhile and restores them afterwards.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn configure_motion<D: $delay>(&mut self, config: &$crate::MotionConfig, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.configure_engine(Ctrl9Command::ConfigureMotion, config.cal(), delay) $($await)*
             }
 
             /// Configures tap detection (datasheet 10.3). Disables the sensors meanwhile and
             /// restores them afterwards.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn configure_tap<D: $delay>(&mut self, config: &$crate::TapConfig, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.configure_engine(Ctrl9Command::ConfigureTap, config.cal(), delay) $($await)*
             }
 
             /// Configures the pedometer (datasheet 11.2). Disables the sensors meanwhile and
             /// restores them afterwards.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn configure_pedometer<D: $delay>(&mut self, config: &$crate::PedometerConfig, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.configure_engine(Ctrl9Command::ConfigurePedometer, config.cal(), delay) $($await)*
             }
 
             /// Enables or disables the any-, no- and significant-motion engines (`CTRL8`).
             /// They run while the accelerometer is enabled, at its ODR.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_motion_detection(&mut self, any: bool, no: bool, significant: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl8| r.with_any_motion_en(any).with_no_motion_en(no).with_sig_motion_en(significant)) $($await)*
             }
 
             /// Enables or disables the tap engine (`CTRL8`).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_tap_detection(&mut self, enabled: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl8| r.with_tap_en(enabled)) $($await)*
             }
 
             /// Enables or disables the pedometer (`CTRL8`). Enabling it resets the step count
             /// (datasheet 11.6).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_pedometer(&mut self, enabled: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl8| r.with_pedo_en(enabled)) $($await)*
             }
@@ -494,23 +634,39 @@ macro_rules! define_driver {
             /// Routes the activity interrupts (any-, no-, significant-motion, tap, pedometer)
             /// to INT1 (`true`) or INT2 (`false`, the default). Enable the pin with
             /// [`Self::set_interrupt_outputs`].
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn set_activity_interrupt_pin(&mut self, int1: bool) -> Result<(), IFACE::Error> {
                 self.modify_register(|r: Ctrl8| r.with_activity_int_sel(int1)) $($await)*
             }
 
             /// Reads `STATUS1`: the motion, tap, pedometer and Wake on Motion events.
             ///
-            /// Reading clears the WoM event and resets the WoM interrupt line (datasheet 12.4).
+            /// Reading clears the `WoM` event and resets the `WoM` interrupt line (datasheet 12.4).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn motion_status(&mut self) -> Result<Status1, IFACE::Error> {
                 self.read_register() $($await)*
             }
 
             /// Reads the axis, direction and number of the last tap.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn tap_status(&mut self) -> Result<TapStatus, IFACE::Error> {
                 self.read_register() $($await)*
             }
 
             /// Reads the 24-bit step count. It advances every `sig_count` steps.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn step_count(&mut self) -> Result<u32, IFACE::Error> {
                 let mut bytes = [0; 4];
                 self.iface.read(qmi8658a_registers::RegisterAddress::STEP_CNT_LOW.addr(), &mut bytes[..3]) $($await)* ?;
@@ -518,16 +674,24 @@ macro_rules! define_driver {
             }
 
             /// Resets the step count (`CTRL_CMD_RESET_PEDOMETER`).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn reset_step_count<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.ctrl9_command(Ctrl9Command::ResetPedometer, delay, CTRL9_TIMEOUT_MS) $($await)*
             }
 
             /// Enters Wake on Motion mode (datasheet 12.5): disables the sensors, sets the
-            /// accelerometer range and ODR, sends the WoM settings and enables the
+            /// accelerometer range and ODR, sends the `WoM` settings and enables the
             /// accelerometer. The gyroscope stays off.
             ///
             /// Enable the selected interrupt pin with [`Self::set_interrupt_outputs`]. The
-            /// sensor outputs no data in WoM mode (12.1); low-power ODRs suit it.
+            /// sensor outputs no data in `WoM` mode (12.1); low-power ODRs suit it.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn enable_wake_on_motion<D: $delay>(&mut self, scale: AccelFullScale, odr: AccelOdr, config: &$crate::WomConfig, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.set_sensors(false, false) $($await)* ?;
                 self.set_accel(scale, odr) $($await)* ?;
@@ -537,6 +701,10 @@ macro_rules! define_driver {
 
             /// Leaves Wake on Motion mode (datasheet 12.6): disables the sensors and sends a
             /// zero threshold. The interrupt pins return to their normal function.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn disable_wake_on_motion<D: $delay>(&mut self, delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.set_sensors(false, false) $($await)* ?;
                 self.cal_command([0; 8], Ctrl9Command::WriteWomSetting, delay) $($await)*
@@ -550,6 +718,10 @@ macro_rules! define_driver {
             ///
             /// The sensors are off during the test. The INT2 output is enabled while the test
             /// runs, because the device signals completion on INT2 and `STATUSINT.bit0`.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn self_test_accel<D: $delay>(&mut self, delay: &mut D) -> Result<$crate::AccelSelfTest, Error<IFACE::Error>> {
                 let raw = self.self_test(false, delay) $($await)* ?;
                 Ok($crate::AccelSelfTest { raw })
@@ -560,6 +732,10 @@ macro_rules! define_driver {
             ///
             /// The sensors are off during the test. The INT2 output is enabled while the test
             /// runs, because the device signals completion on INT2 and `STATUSINT.bit0`.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn self_test_gyro<D: $delay>(&mut self, delay: &mut D) -> Result<$crate::GyroSelfTest, Error<IFACE::Error>> {
                 let raw = self.self_test(true, delay) $($await)* ?;
                 Ok($crate::GyroSelfTest { raw })
@@ -590,7 +766,7 @@ macro_rules! define_driver {
                 self.wait_self_test(false, delay) $($await)* ?;
                 let mut bytes = [0; 6];
                 self.iface.read(qmi8658a_registers::RegisterAddress::DVX_L.addr(), &mut bytes) $($await)* ?;
-                Ok($crate::data::i16x3(&bytes))
+                Ok($crate::data::i16x3(bytes))
             }
 
             $($async)? fn set_self_test_bit(&mut self, gyro: bool, enabled: bool) -> Result<(), IFACE::Error> {
@@ -622,6 +798,10 @@ macro_rules! define_driver {
             ///
             /// The new X and Y gains apply until the next reset; read them with
             /// [`Self::gyro_gains`] to restore them later with [`Self::apply_gyro_gains`].
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn calibrate_gyro<D: $delay>(&mut self, delay: &mut D) -> Result<CodStatus, Error<IFACE::Error>> {
                 let ctrl7 = self.read_register::<Ctrl7>() $($await)* ?;
                 self.write_register(ctrl7.with_a_en(false).with_g_en(false)) $($await)* ?;
@@ -634,15 +814,23 @@ macro_rules! define_driver {
 
             /// Reads the gyroscope X, Y and Z gains from `dVX_L` to `dVZ_H`. Valid right after
             /// a successful [`Self::calibrate_gyro`] (datasheet 14.4).
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn gyro_gains(&mut self) -> Result<[u16; 3], IFACE::Error> {
                 let mut bytes = [0; 6];
                 self.iface.read(qmi8658a_registers::RegisterAddress::DVX_L.addr(), &mut bytes) $($await)* ?;
-                Ok($crate::data::i16x3(&bytes).map(|v| v as u16))
+                Ok($crate::data::i16x3(bytes).map(|v| u16::from_ne_bytes(v.to_ne_bytes())))
             }
 
             /// Restores gyroscope gains saved after calibration-on-demand
             /// (`CTRL_CMD_APPLY_GYRO_GAINS`, datasheet 14.4). Disables the sensors meanwhile
             /// and restores `CTRL7` afterwards.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn apply_gyro_gains<D: $delay>(&mut self, gains: [u16; 3], delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 let [x, y, z] = gains.map(u16::to_le_bytes);
                 let cal = [x[0], x[1], y[0], y[1], z[0], z[1], 0, 0];
@@ -659,6 +847,10 @@ macro_rules! define_driver {
             ///
             /// The values are signed 4.12 fixed point (1/4096 per LSB). The change is lost on
             /// power cycle or reset.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn apply_accel_delta_offset<D: $delay>(&mut self, delta: [i16; 3], delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.cal_command($crate::driver::delta_cal(delta), Ctrl9Command::AccelHostDeltaOffset, delay) $($await)*
             }
@@ -668,6 +860,10 @@ macro_rules! define_driver {
             ///
             /// The values are signed 11.5 fixed point (1/32 per LSB). The change is lost on
             /// power cycle or reset.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn apply_gyro_delta_offset<D: $delay>(&mut self, delta: [i16; 3], delay: &mut D) -> Result<(), Error<IFACE::Error>> {
                 self.cal_command($crate::driver::delta_cal(delta), Ctrl9Command::GyroHostDeltaOffset, delay) $($await)*
             }
@@ -675,15 +871,23 @@ macro_rules! define_driver {
             // --- register access -------------------------------------------------------------
 
             /// Reads a single register.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_register<R: Register>(&mut self) -> Result<R, IFACE::Error> {
                 let mut buffer = [0];
-                self.iface.read(*<R as I2CRegister<_, _, _>>::REGISTER_ADDRESS, &mut buffer) $($await)* ?;
+                self.iface.read(*R::REGISTER_ADDRESS, &mut buffer) $($await)* ?;
                 Ok(R::from_bits(buffer[0]))
             }
 
             /// Writes a single register.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn write_register<R: WritableRegister>(&mut self, register: R) -> Result<(), IFACE::Error> {
-                let address = *<R as I2CRegister<_, _, _>>::REGISTER_ADDRESS;
+                let address = *R::REGISTER_ADDRESS;
                 let bits = register.to_bits();
                 self.iface.write(address, &[bits]) $($await)* ?;
                 self.scales.track(address, bits);
@@ -691,6 +895,10 @@ macro_rules! define_driver {
             }
 
             /// Reads, modifies and writes back a single register.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if the bus transfer fails.
             pub $($async)? fn modify_register<R, F>(&mut self, f: F) -> Result<(), IFACE::Error>
             where
                 R: Register + WritableRegister,
@@ -709,6 +917,7 @@ pub(crate) use define_driver;
 mod tests {
     use super::*;
 
+    /// Test: scale tracking.
     #[test]
     fn scale_tracking() {
         let mut scales = Scales::default();

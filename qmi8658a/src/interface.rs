@@ -12,9 +12,17 @@ pub trait Interface {
     type Error;
 
     /// Reads consecutive registers, starting at `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bus transfer fails.
     fn read(&mut self, start: u8, buffer: &mut [u8]) -> Result<(), Self::Error>;
 
     /// Writes consecutive registers, starting at `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bus transfer fails.
     fn write(&mut self, start: u8, data: &[u8]) -> Result<(), Self::Error>;
 }
 
@@ -26,7 +34,10 @@ pub trait Interface {
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 // The trait is meant for single-threaded executors; no `Send` bound on the futures.
-#[allow(async_fn_in_trait)]
+#[expect(
+    async_fn_in_trait,
+    reason = "single-threaded executors such as Embassy need no `Send` bound on the futures"
+)]
 pub trait AsyncInterface {
     /// The bus error type.
     type Error;
@@ -41,7 +52,9 @@ pub trait AsyncInterface {
 /// The QMI8658A on an I²C bus (standard or fast mode, up to 400 kHz).
 #[derive(Debug)]
 pub struct I2cInterface<I2C> {
+    /// The I²C bus.
     i2c: I2C,
+    /// The 7-bit device address.
     address: u8,
 }
 
@@ -111,6 +124,7 @@ where
 /// [`Ctrl1::sim`](crate::registers::Ctrl1) and use a HAL that supports half-duplex transfers.
 #[derive(Debug)]
 pub struct SpiInterface<SPI> {
+    /// The SPI device.
     spi: SPI,
 }
 

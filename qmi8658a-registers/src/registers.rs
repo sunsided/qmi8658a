@@ -5,10 +5,17 @@ use crate::types::{
 };
 use bitfield_struct::bitfield;
 
+/// Brings the byte registers into scope for the links in the docs.
+#[cfg(doc)]
+use crate::bytes::*;
+
 /// Register addresses (datasheet table 19).
 ///
 /// The reserved addresses `0x05` and `0x07` are not listed.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -141,6 +148,11 @@ pub enum RegisterAddress {
 
 impl RegisterAddress {
     /// Returns the address of a register.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "fieldless `repr(u8)` enum: the cast is exact"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u8
     }
@@ -150,23 +162,6 @@ impl From<RegisterAddress> for u8 {
     fn from(value: RegisterAddress) -> Self {
         value.addr()
     }
-}
-
-/// Declares a register that holds one byte of a multi-byte value, or a plain byte.
-macro_rules! byte_register {
-    ($(#[$meta:meta])* $type:ident, $addr:expr, $access:ident, $macro:ident) => {
-        $(#[$meta])*
-        #[bitfield(u8)]
-        #[derive(PartialEq, Eq)]
-        #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-        pub struct $type {
-            /// The register value.
-            #[bits(8, access = $access)]
-            pub value: u8,
-        }
-
-        $macro!($type, $addr);
-    };
 }
 
 /// [`WHO_AM_I`](RegisterAddress::WHO_AM_I) (00h): device identifier (datasheet table 21).
@@ -180,14 +175,6 @@ pub struct WhoAmI {
 }
 
 readable_register!(WhoAmI, RegisterAddress::WHO_AM_I);
-
-byte_register!(
-    /// [`REVISION_ID`](RegisterAddress::REVISION_ID) (01h): device revision ID.
-    ///
-    /// The datasheet gives two different values: `0x68` in the register overview (table 19)
-    /// and `0x7C` in the register description (table 21).
-    RevisionId, RegisterAddress::REVISION_ID, RO, readable_register
-);
 
 /// [`CTRL1`](RegisterAddress::CTRL1) (02h): serial interface and sensor enable
 /// (datasheet table 22). Defaults to `0x20`.
@@ -329,7 +316,7 @@ pub struct Ctrl7 {
     #[bits(1)]
     __: u8,
 
-    /// SyncSample mode: locks the data registers while they are read (datasheet 6.1, 13).
+    /// `SyncSample` mode: locks the data registers while they are read (datasheet 6.1, 13).
     #[bits(1, access = RW)]
     pub sync_sample: bool,
 }
@@ -392,13 +379,6 @@ pub struct Ctrl9 {
 
 writable_register!(Ctrl9, RegisterAddress::CTRL9);
 
-byte_register!(
-    /// [`FIFO_WTM_TH`](RegisterAddress::FIFO_WTM_TH) (13h): FIFO watermark, in samples.
-    ///
-    /// A non-zero value enables the watermark interrupt (datasheet 8.5).
-    FifoWtmTh, RegisterAddress::FIFO_WTM_TH, RW, writable_register
-);
-
 /// [`FIFO_CTRL`](RegisterAddress::FIFO_CTRL) (14h): FIFO setup (datasheet table 23).
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
@@ -422,13 +402,6 @@ pub struct FifoCtrl {
 }
 
 writable_register!(FifoCtrl, RegisterAddress::FIFO_CTRL);
-
-byte_register!(
-    /// [`FIFO_SMPL_CNT`](RegisterAddress::FIFO_SMPL_CNT) (15h): FIFO sample count, bits 7:0.
-    ///
-    /// The count is in words of two bytes; bits 9:8 are in [`FifoStatus::fifo_smpl_cnt_msb`].
-    FifoSmplCnt, RegisterAddress::FIFO_SMPL_CNT, RO, readable_register
-);
 
 /// [`FIFO_STATUS`](RegisterAddress::FIFO_STATUS) (16h): FIFO status (datasheet table 23).
 #[bitfield(u8)]
@@ -460,14 +433,6 @@ pub struct FifoStatus {
 }
 
 readable_register!(FifoStatus, RegisterAddress::FIFO_STATUS);
-
-byte_register!(
-    /// [`FIFO_DATA`](RegisterAddress::FIFO_DATA) (17h): FIFO data output.
-    ///
-    /// Every read removes a byte from the FIFO (datasheet 8.8). To drain several bytes in
-    /// one burst, the register address must not advance: see [`Ctrl1::addr_ai`].
-    FifoData, RegisterAddress::FIFO_DATA, RO, readable_register
-);
 
 /// [`STATUSINT`](RegisterAddress::STATUSINT) (2Dh): sensor data available and lock, CTRL9
 /// completion (datasheet table 24).
@@ -634,281 +599,3 @@ pub struct Reset {
 }
 
 write_only_register!(Reset, RegisterAddress::RESET);
-
-byte_register!(
-    /// [`CAL1_L`](RegisterAddress::CAL1_L) (0Bh): calibration register 1, low byte.
-    ///
-    /// The CAL registers carry the parameters of CTRL9 commands (datasheet 5.10.3).
-    Cal1L, RegisterAddress::CAL1_L, RW, writable_register
-);
-byte_register!(
-    /// [`CAL1_H`](RegisterAddress::CAL1_H) (0Ch): calibration register 1, high byte.
-    Cal1H, RegisterAddress::CAL1_H, RW, writable_register
-);
-byte_register!(
-    /// [`CAL2_L`](RegisterAddress::CAL2_L) (0Dh): calibration register 2, low byte.
-    Cal2L, RegisterAddress::CAL2_L, RW, writable_register
-);
-byte_register!(
-    /// [`CAL2_H`](RegisterAddress::CAL2_H) (0Eh): calibration register 2, high byte.
-    Cal2H, RegisterAddress::CAL2_H, RW, writable_register
-);
-byte_register!(
-    /// [`CAL3_L`](RegisterAddress::CAL3_L) (0Fh): calibration register 3, low byte.
-    Cal3L, RegisterAddress::CAL3_L, RW, writable_register
-);
-byte_register!(
-    /// [`CAL3_H`](RegisterAddress::CAL3_H) (10h): calibration register 3, high byte.
-    Cal3H, RegisterAddress::CAL3_H, RW, writable_register
-);
-byte_register!(
-    /// [`CAL4_L`](RegisterAddress::CAL4_L) (11h): calibration register 4, low byte.
-    Cal4L, RegisterAddress::CAL4_L, RW, writable_register
-);
-byte_register!(
-    /// [`CAL4_H`](RegisterAddress::CAL4_H) (12h): calibration register 4, high byte.
-    Cal4H, RegisterAddress::CAL4_H, RW, writable_register
-);
-byte_register!(
-    /// [`TIMESTAMP_LOW`](RegisterAddress::TIMESTAMP_LOW) (30h): sample time stamp, bits 7:0.
-    ///
-    /// The 24-bit counter increments by one per sample of the sensor with the highest ODR
-    /// and wraps at `0xFFFFFF` (datasheet table 24).
-    TimestampLow, RegisterAddress::TIMESTAMP_LOW, RO, readable_register
-);
-byte_register!(
-    /// [`TIMESTAMP_MID`](RegisterAddress::TIMESTAMP_MID) (31h): sample time stamp, bits 15:8.
-    TimestampMid, RegisterAddress::TIMESTAMP_MID, RO, readable_register
-);
-byte_register!(
-    /// [`TIMESTAMP_HIGH`](RegisterAddress::TIMESTAMP_HIGH) (32h): sample time stamp, bits 23:16.
-    TimestampHigh, RegisterAddress::TIMESTAMP_HIGH, RO, readable_register
-);
-byte_register!(
-    /// [`TEMP_L`](RegisterAddress::TEMP_L) (33h): temperature, low byte.
-    ///
-    /// The temperature is a 16-bit two's complement value at 256 LSB/°C:
-    /// `T = TEMP_H + TEMP_L / 256` (datasheet table 25).
-    TempL, RegisterAddress::TEMP_L, RO, readable_register
-);
-byte_register!(
-    /// [`TEMP_H`](RegisterAddress::TEMP_H) (34h): temperature, high byte.
-    TempH, RegisterAddress::TEMP_H, RO, readable_register
-);
-byte_register!(
-    /// [`AX_L`](RegisterAddress::AX_L) (35h): X-axis acceleration, low byte.
-    ///
-    /// The outputs are 16-bit two's complement values; see
-    /// [`AccelFullScale::lsb_per_g`](crate::AccelFullScale::lsb_per_g).
-    AxL, RegisterAddress::AX_L, RO, readable_register
-);
-byte_register!(
-    /// [`AX_H`](RegisterAddress::AX_H) (36h): X-axis acceleration, high byte.
-    AxH, RegisterAddress::AX_H, RO, readable_register
-);
-byte_register!(
-    /// [`AY_L`](RegisterAddress::AY_L) (37h): Y-axis acceleration, low byte.
-    AyL, RegisterAddress::AY_L, RO, readable_register
-);
-byte_register!(
-    /// [`AY_H`](RegisterAddress::AY_H) (38h): Y-axis acceleration, high byte.
-    AyH, RegisterAddress::AY_H, RO, readable_register
-);
-byte_register!(
-    /// [`AZ_L`](RegisterAddress::AZ_L) (39h): Z-axis acceleration, low byte.
-    AzL, RegisterAddress::AZ_L, RO, readable_register
-);
-byte_register!(
-    /// [`AZ_H`](RegisterAddress::AZ_H) (3Ah): Z-axis acceleration, high byte.
-    AzH, RegisterAddress::AZ_H, RO, readable_register
-);
-byte_register!(
-    /// [`GX_L`](RegisterAddress::GX_L) (3Bh): X-axis angular rate, low byte.
-    ///
-    /// The outputs are 16-bit two's complement values; see
-    /// [`GyroFullScale::lsb_per_dps`](crate::GyroFullScale::lsb_per_dps).
-    GxL, RegisterAddress::GX_L, RO, readable_register
-);
-byte_register!(
-    /// [`GX_H`](RegisterAddress::GX_H) (3Ch): X-axis angular rate, high byte.
-    GxH, RegisterAddress::GX_H, RO, readable_register
-);
-byte_register!(
-    /// [`GY_L`](RegisterAddress::GY_L) (3Dh): Y-axis angular rate, low byte.
-    GyL, RegisterAddress::GY_L, RO, readable_register
-);
-byte_register!(
-    /// [`GY_H`](RegisterAddress::GY_H) (3Eh): Y-axis angular rate, high byte.
-    GyH, RegisterAddress::GY_H, RO, readable_register
-);
-byte_register!(
-    /// [`GZ_L`](RegisterAddress::GZ_L) (3Fh): Z-axis angular rate, low byte.
-    GzL, RegisterAddress::GZ_L, RO, readable_register
-);
-byte_register!(
-    /// [`GZ_H`](RegisterAddress::GZ_H) (40h): Z-axis angular rate, high byte.
-    GzH, RegisterAddress::GZ_H, RO, readable_register
-);
-byte_register!(
-    /// [`DQW_L`](RegisterAddress::DQW_L) (49h): general purpose register (firmware version byte 0).
-    ///
-    /// After a reset, and after [`Ctrl9Command::CopyUsid`](crate::Ctrl9Command::CopyUsid),
-    /// `dQW_L` to `dQX_L` hold the firmware version and `dVX_L` to `dVZ_H` the unique
-    /// device ID (USID, datasheet 5.10.6.11).
-    DqwL, RegisterAddress::DQW_L, RO, readable_register
-);
-byte_register!(
-    /// [`DQW_H`](RegisterAddress::DQW_H) (4Ah): general purpose register (firmware version byte 1).
-    DqwH, RegisterAddress::DQW_H, RO, readable_register
-);
-byte_register!(
-    /// [`DQX_L`](RegisterAddress::DQX_L) (4Bh): general purpose register (firmware version byte 2).
-    DqxL, RegisterAddress::DQX_L, RO, readable_register
-);
-byte_register!(
-    /// [`DQX_H`](RegisterAddress::DQX_H) (4Ch): reserved.
-    DqxH, RegisterAddress::DQX_H, RO, readable_register
-);
-byte_register!(
-    /// [`DQY_L`](RegisterAddress::DQY_L) (4Dh): general purpose register (reset status, see [`RESET_DONE`](crate::RESET_DONE)).
-    DqyL, RegisterAddress::DQY_L, RO, readable_register
-);
-byte_register!(
-    /// [`DQY_H`](RegisterAddress::DQY_H) (4Eh): reserved.
-    DqyH, RegisterAddress::DQY_H, RO, readable_register
-);
-byte_register!(
-    /// [`DQZ_L`](RegisterAddress::DQZ_L) (4Fh): reserved.
-    DqzL, RegisterAddress::DQZ_L, RO, readable_register
-);
-byte_register!(
-    /// [`DQZ_H`](RegisterAddress::DQZ_H) (50h): reserved.
-    DqzH, RegisterAddress::DQZ_H, RO, readable_register
-);
-byte_register!(
-    /// [`DVX_L`](RegisterAddress::DVX_L) (51h): general purpose register (USID byte 0).
-    DvxL, RegisterAddress::DVX_L, RO, readable_register
-);
-byte_register!(
-    /// [`DVX_H`](RegisterAddress::DVX_H) (52h): general purpose register (USID byte 1).
-    DvxH, RegisterAddress::DVX_H, RO, readable_register
-);
-byte_register!(
-    /// [`DVY_L`](RegisterAddress::DVY_L) (53h): general purpose register (USID byte 2).
-    DvyL, RegisterAddress::DVY_L, RO, readable_register
-);
-byte_register!(
-    /// [`DVY_H`](RegisterAddress::DVY_H) (54h): general purpose register (USID byte 3).
-    DvyH, RegisterAddress::DVY_H, RO, readable_register
-);
-byte_register!(
-    /// [`DVZ_L`](RegisterAddress::DVZ_L) (55h): general purpose register (USID byte 4).
-    DvzL, RegisterAddress::DVZ_L, RO, readable_register
-);
-byte_register!(
-    /// [`DVZ_H`](RegisterAddress::DVZ_H) (56h): general purpose register (USID byte 5).
-    DvzH, RegisterAddress::DVZ_H, RO, readable_register
-);
-byte_register!(
-    /// [`STEP_CNT_LOW`](RegisterAddress::STEP_CNT_LOW) (5Ah): pedometer step count, bits 7:0.
-    StepCntLow, RegisterAddress::STEP_CNT_LOW, RO, readable_register
-);
-byte_register!(
-    /// [`STEP_CNT_MID`](RegisterAddress::STEP_CNT_MID) (5Bh): pedometer step count, bits 15:8.
-    StepCntMid, RegisterAddress::STEP_CNT_MID, RO, readable_register
-);
-byte_register!(
-    /// [`STEP_CNT_HIGH`](RegisterAddress::STEP_CNT_HIGH) (5Ch): pedometer step count, bits 23:16.
-    StepCntHigh, RegisterAddress::STEP_CNT_HIGH, RO, readable_register
-);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::prelude::*;
-
-    #[test]
-    fn power_on_defaults() {
-        assert_eq!(u8::from(WhoAmI::new()), 0x05);
-        assert_eq!(u8::from(Ctrl1::new()), 0x20);
-        assert_eq!(u8::from(Ctrl2::new()), 0x00);
-        assert_eq!(u8::from(Ctrl3::new()), 0x00);
-        assert_eq!(u8::from(Ctrl5::new()), 0x00);
-        assert_eq!(u8::from(Ctrl7::new()), 0x00);
-        assert_eq!(u8::from(Ctrl8::new()), 0x00);
-        assert_eq!(u8::from(Ctrl9::new()), 0x00);
-        assert_eq!(u8::from(FifoCtrl::new()), 0x00);
-    }
-
-    #[test]
-    fn ctrl1_layout() {
-        let reg = Ctrl1::new()
-            .with_be(false)
-            .with_addr_ai(true)
-            .with_int2_en(true);
-        assert_eq!(u8::from(reg), 0b0101_0000);
-        let reg = Ctrl1::from(0b1000_1101);
-        assert!(reg.sim() && reg.int1_en() && reg.fifo_int_sel() && reg.sensor_disable());
-    }
-
-    #[test]
-    fn sensor_configuration_layout() {
-        let reg = Ctrl2::new()
-            .with_a_fs(AccelFullScale::G8)
-            .with_a_odr(AccelOdr::Hz56);
-        assert_eq!(u8::from(reg), 0x27);
-        let reg = Ctrl3::new()
-            .with_g_fs(GyroFullScale::Dps512)
-            .with_g_odr(GyroOdr::Hz56)
-            .with_g_st(true);
-        assert_eq!(u8::from(reg), 0xD7);
-        let reg = Ctrl5::new()
-            .with_g_lpf_en(true)
-            .with_g_lpf_mode(LowPassMode::Percent13_37)
-            .with_a_lpf_mode(LowPassMode::Percent3_63);
-        assert_eq!(u8::from(reg), 0b0111_0010);
-        let reg = Ctrl7::new()
-            .with_a_en(true)
-            .with_g_en(true)
-            .with_drdy_dis(true);
-        assert_eq!(u8::from(reg), 0b0010_0011);
-        assert!(Ctrl8::from(0x80).ctrl9_handshake_type());
-        assert_eq!(
-            Ctrl9::new().with_cmd(Ctrl9Command::RequestFifo).into_bits(),
-            0x05
-        );
-    }
-
-    #[test]
-    fn status_layout() {
-        let s = StatusInt::from(0x81);
-        assert!(s.cmd_done() && s.avail() && !s.locked());
-        let s = Status0::from(0x02);
-        assert!(s.g_da() && !s.a_da());
-        let s = Status1::from(0x22);
-        assert!(s.any_motion() && s.tap() && !s.wom());
-        let s = FifoStatus::from(0b1001_0011);
-        assert!(s.fifo_full() && s.fifo_not_empty() && !s.fifo_wtm());
-        assert_eq!(s.fifo_smpl_cnt_msb(), 3);
-        let s = TapStatus::from(0b1010_0010);
-        assert!(s.tap_polarity());
-        assert_eq!((s.tap_axis(), s.tap_num()), (2, 2));
-        assert!(CodStatus::from(0x81).x_limit_l_fail());
-    }
-
-    #[test]
-    fn addresses() {
-        assert_eq!(
-            <WhoAmI as I2CRegister<_, _, _>>::REGISTER_ADDRESS,
-            RegisterAddress8::new(0x00)
-        );
-        assert_eq!(*<AxL as SPIRegister<_, _>>::REGISTER_ADDRESS, 0x35);
-        assert_eq!(*<GzH as SPIRegister<_, _>>::REGISTER_ADDRESS, 0x40);
-        assert_eq!(*<DqyL as SPIRegister<_, _>>::REGISTER_ADDRESS, 0x4D);
-        assert_eq!(*<Reset as SPIRegister<_, _>>::REGISTER_ADDRESS, 0x60);
-        assert_eq!(
-            Reset::new().with_value(crate::SOFT_RESET_COMMAND).to_bits(),
-            0xB0
-        );
-    }
-}

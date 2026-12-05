@@ -46,7 +46,7 @@
 //! ## Data ready
 //!
 //! The data-ready pulse (DRDY) exists only on INT2. Without INT2, poll
-//! [`Qmi8658a::status`] for new data instead of `STATUSINT` bit 0: outside SyncSample
+//! [`Qmi8658a::status`] for new data instead of `STATUSINT` bit 0: outside `SyncSample`
 //! mode, that bit mirrors the INT2 level (datasheet 6.2).
 //!
 //! ## CTRL9 host commands
@@ -83,7 +83,7 @@
 //!
 //! ## Not covered
 //!
-//! SyncSample mode and the locking mechanism, `CTRL_CMD_COPY_USID`, `CTRL_CMD_SET_RPU` and
+//! `SyncSample` mode and the locking mechanism, `CTRL_CMD_COPY_USID`, `CTRL_CMD_SET_RPU` and
 //! `CTRL_CMD_AHB_CLOCK_GATING` have typed registers in [`registers`], reachable with
 //! [`Qmi8658a::read_register`], [`Qmi8658a::write_register`],
 //! [`Qmi8658a::modify_register`] and [`Qmi8658a::ctrl9_command`], but no typed methods.
@@ -98,6 +98,11 @@
 // Enables the `doc_cfg` feature when the `docsrs` configuration attribute is defined.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+/// Doctests for the code examples in README.md (not part of the API).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_doctests {}
+
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 pub mod asynch;
@@ -107,6 +112,8 @@ mod engines;
 mod fifo;
 mod interface;
 mod self_test;
+#[cfg(kani)]
+mod verification;
 
 pub use data::{Acceleration, AngularRate, Temperature};
 pub use driver::{COD_TIMEOUT_MS, CTRL9_TIMEOUT_MS, Error, RESET_POLLS};

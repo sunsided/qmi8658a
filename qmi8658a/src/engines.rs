@@ -36,6 +36,7 @@ pub struct MotionConfig {
 
 impl MotionConfig {
     /// The `MOTION_MODE_CTRL` byte (datasheet table 33).
+    #[must_use]
     pub fn mode(&self) -> u8 {
         let axes = |axes: [bool; 3]| {
             axes.iter()
@@ -50,6 +51,7 @@ impl MotionConfig {
     }
 
     /// The CAL registers of the two `CTRL_CMD_CONFIGURE_MOTION` commands (datasheet table 34).
+    #[must_use]
     pub fn cal(&self) -> [[u8; 8]; 2] {
         let [a0, a1, a2] = self.any_motion_threshold;
         let [n0, n1, n2] = self.no_motion_threshold;
@@ -132,6 +134,11 @@ impl TapConfig {
     };
 
     /// The CAL registers of the two `CTRL_CMD_CONFIGURE_TAP` commands (datasheet table 36).
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "`TapPriority` is a fieldless `repr(u8)` enum: the cast is exact"
+    )]
     pub fn cal(&self) -> [[u8; 8]; 2] {
         let [t0, t1] = self.tap_window.to_le_bytes();
         let [d0, d1] = self.double_tap_window.to_le_bytes();
@@ -192,6 +199,7 @@ impl PedometerConfig {
 
     /// The CAL registers of the two `CTRL_CMD_CONFIGURE_PEDOMETER` commands (datasheet
     /// table 38).
+    #[must_use]
     pub fn cal(&self) -> [[u8; 8]; 2] {
         let [s0, s1] = self.sample_count.to_le_bytes();
         let [pp0, pp1] = self.peak_to_peak.to_le_bytes();
@@ -217,22 +225,23 @@ impl PedometerConfig {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct WomConfig {
-    /// The slope threshold, in mg. `0` disables WoM, so use a non-zero value.
+    /// The slope threshold, in mg. `0` disables `WoM`, so use a non-zero value.
     pub threshold_mg: u8,
     /// Signal on INT1 (`true`) or INT2 (`false`).
     pub int1: bool,
-    /// The initial level of the interrupt line. It toggles with every WoM event and returns
+    /// The initial level of the interrupt line. It toggles with every `WoM` event and returns
     /// to this level when `STATUS1` is read (12.4).
     pub initial_high: bool,
-    /// Accelerometer samples to ignore after enabling WoM, up to 63.
+    /// Accelerometer samples to ignore after enabling `WoM`, up to 63.
     pub blanking_samples: u8,
 }
 
 impl WomConfig {
     /// The CAL registers of `CTRL_CMD_WRITE_WOM_SETTING`.
+    #[must_use]
     pub fn cal(&self) -> [u8; 8] {
-        let select = (u8::from(self.initial_high) << 7)
-            | (u8::from(!self.int1) << 6)
+        let select = (u8::from(self.initial_high) << 7_i32)
+            | (u8::from(!self.int1) << 6_i32)
             | (self.blanking_samples & 0x3F);
         [self.threshold_mg, select, 0, 0, 0, 0, 0, 0]
     }
@@ -242,6 +251,7 @@ impl WomConfig {
 mod tests {
     use super::*;
 
+    /// Test: motion.
     #[test]
     fn motion() {
         let config = MotionConfig {
@@ -266,6 +276,7 @@ mod tests {
         );
     }
 
+    /// Test: tap.
     #[test]
     fn tap() {
         assert_eq!(
@@ -277,6 +288,7 @@ mod tests {
         );
     }
 
+    /// Test: pedometer.
     #[test]
     fn pedometer() {
         assert_eq!(
@@ -288,6 +300,7 @@ mod tests {
         );
     }
 
+    /// Test: wom.
     #[test]
     fn wom() {
         let config = WomConfig {

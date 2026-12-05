@@ -64,6 +64,7 @@ mod tests {
     use fake_bus::embedded_hal::spi::SpiDevice;
     use qmi8658a_registers::RegisterAddress;
 
+    /// Test: i2c write read.
     #[test]
     fn i2c_write_read() {
         let model = RefCell::new(Qmi8658aModel::new());
@@ -73,6 +74,7 @@ mod tests {
         assert_eq!(id, [0x05]);
     }
 
+    /// Test: i2c alternative address.
     #[test]
     fn i2c_alternative_address() {
         let model = RefCell::new(Qmi8658aModel::with_address(0x6B));
@@ -86,6 +88,7 @@ mod tests {
         assert_eq!(id, [0x05]);
     }
 
+    /// Test: i2c adjacent writes form one transfer.
     #[test]
     fn i2c_adjacent_writes_form_one_transfer() {
         let model = RefCell::new(Qmi8658aModel::new());
@@ -98,6 +101,7 @@ mod tests {
         assert_eq!(model.borrow().register(RegisterAddress::CTRL1), 0x40);
     }
 
+    /// Test: i2c async write read.
     #[test]
     fn i2c_async_write_read() {
         let model = RefCell::new(Qmi8658aModel::new());
@@ -113,6 +117,7 @@ mod tests {
         assert_eq!(id, [0x05]);
     }
 
+    /// Test: spi read who am i.
     #[test]
     fn spi_read_who_am_i() {
         let model = RefCell::new(Qmi8658aModel::new());
@@ -122,6 +127,7 @@ mod tests {
         assert_eq!(buf[1], 0x05);
     }
 
+    /// Test: spi write then read burst.
     #[test]
     fn spi_write_then_read_burst() {
         use fake_bus::embedded_hal::spi::Operation;
@@ -137,6 +143,7 @@ mod tests {
         assert_eq!(buf, [1, 2]);
     }
 
+    /// Test: delay advances the model.
     #[test]
     fn delay_advances_the_model() {
         let model = RefCell::new(Qmi8658aModel::new());
@@ -149,7 +156,7 @@ mod tests {
         let mut delay = FakeDelay::new(&model);
 
         // 1 ms at 1 kHz in steps of 999 ns plus one short step: no time may get lost.
-        for _ in 0..1_001 {
+        for _ in 0_i32..1_001_i32 {
             delay.delay_ns(999);
         }
         delay.delay_ns(1);

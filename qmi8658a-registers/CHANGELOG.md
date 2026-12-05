@@ -5,6 +5,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- [**breaking**] Updated to `hardware-registers` 0.5. `REGISTER_ADDRESS` and `Backing` now come
+  from `hardware_registers::Register` instead of `I2CRegister` / `SPIRegister`, so
+  `I2CRegister::REGISTER_ADDRESS` and `SPIRegister::REGISTER_ADDRESS` paths no longer resolve.
+
 ## [0.1.2] - 2026-11-15
 
 [0.1.2]: https://github.com/sunsided/qmi8658a/releases/tag/v0.1.2

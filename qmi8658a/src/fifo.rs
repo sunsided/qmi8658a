@@ -16,12 +16,13 @@ pub struct FifoState {
 
 impl FifoState {
     /// Decodes `FIFO_SMPL_CNT` and `FIFO_STATUS`.
+    #[must_use]
     pub const fn from_bytes(bytes: [u8; 2]) -> Self {
         let status = FifoStatus::from_bits(bytes[1]);
-        let words = bytes[0] as u16 | ((status.fifo_smpl_cnt_msb() as u16) << 8);
+        let words = u16::from_le_bytes([bytes[0], status.fifo_smpl_cnt_msb()]);
         Self {
             status,
-            bytes: 2 * words,
+            bytes: words.saturating_mul(2),
         }
     }
 }
@@ -43,18 +44,22 @@ pub struct FifoFrame {
 /// Trailing bytes that do not fill a frame are ignored.
 #[derive(Debug, Clone)]
 pub struct FifoFrames<'a> {
+    /// The remaining frames of the data.
     chunks: core::slice::ChunksExact<'a, u8>,
+    /// The full scale of the accelerometer, if it is enabled.
     accel: Option<AccelFullScale>,
+    /// The full scale of the gyroscope, if it is enabled.
     gyro: Option<GyroFullScale>,
 }
 
 impl<'a> FifoFrames<'a> {
     /// Decodes `data` with the full scale of each enabled sensor, or `None` for a disabled one.
+    #[must_use]
     pub fn new(data: &'a [u8], accel: Option<AccelFullScale>, gyro: Option<GyroFullScale>) -> Self {
         let frame = Self::frame_len(accel.is_some(), gyro.is_some()).max(1);
         // With no sensor enabled, there are no frames.
-        let data = if accel.is_none() && gyro.is_none() {
-            &data[..0]
+        let data: &[u8] = if accel.is_none() && gyro.is_none() {
+            &[]
         } else {
             data
         };
@@ -67,8 +72,13 @@ impl<'a> FifoFrames<'a> {
     }
 
     /// The bytes per frame: 6 per enabled sensor.
+    #[must_use]
     pub const fn frame_len(accel: bool, gyro: bool) -> usize {
-        6 * (accel as usize + gyro as usize)
+        match (accel, gyro) {
+            (false, false) => 0,
+            (true, true) => 12,
+            _ => 6,
+        }
     }
 }
 
@@ -78,15 +88,24 @@ impl Iterator for FifoFrames<'_> {
     fn next(&mut self) -> Option<Self::Item> {
         let chunk = self.chunks.next()?;
         let (accel_bytes, gyro_bytes) = chunk.split_at(if self.accel.is_some() { 6 } else { 0 });
+        let acceleration = match self.accel {
+            Some(scale) => Some(Acceleration {
+                raw: i16x3(<[u8; 6]>::try_from(accel_bytes).ok()?),
+                scale,
+            }),
+            None => None,
+        };
+        let angular_rate = match self.gyro {
+            Some(scale) => Some(AngularRate {
+                raw: i16x3(<[u8; 6]>::try_from(gyro_bytes).ok()?),
+                scale,
+            }),
+            None => None,
+        };
+
         Some(FifoFrame {
-            acceleration: self.accel.map(|scale| Acceleration {
-                raw: i16x3(accel_bytes),
-                scale,
-            }),
-            angular_rate: self.gyro.map(|scale| AngularRate {
-                raw: i16x3(gyro_bytes),
-                scale,
-            }),
+            acceleration,
+            angular_rate,
         })
     }
 }
@@ -95,6 +114,7 @@ impl Iterator for FifoFrames<'_> {
 mod tests {
     use super::*;
 
+    /// Test: state.
     #[test]
     fn state() {
         let state = FifoState::from_bytes([0x10, 0b1101_0011]);
@@ -102,6 +122,7 @@ mod tests {
         assert!(state.status.fifo_full() && state.status.fifo_wtm());
     }
 
+    /// Test: frames.
     #[test]
     fn frames() {
         let data = [0x00, 0x10, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0xFF];
