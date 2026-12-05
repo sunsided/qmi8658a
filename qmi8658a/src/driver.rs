@@ -334,7 +334,8 @@ macro_rules! define_driver {
             }
 
             /// Drains whole samples from the FIFO into `buffer` and returns the number of bytes
-            /// read. Decode them with [`Self::fifo_frames`].
+            /// read. Decode them with [`Self::fifo_frames`]. With both sensors disabled, the
+            /// frame size is unknown, so nothing is drained and the result is 0.
             ///
             /// Follows datasheet 8.8: reads the fill level, enters read mode, reads
             /// `FIFO_DATA` in one burst, and leaves read mode. Address auto-increment is off
@@ -346,7 +347,7 @@ macro_rules! define_driver {
             /// Returns an error if the bus transfer fails.
             pub $($async)? fn read_fifo<D: $delay>(&mut self, buffer: &mut [u8], delay: &mut D) -> Result<usize, Error<IFACE::Error>> {
                 let ctrl7 = self.read_register::<Ctrl7>() $($await)* ?;
-                let frame = FifoFrames::frame_len(ctrl7.a_en(), ctrl7.g_en()).max(6);
+                let frame = FifoFrames::frame_len(ctrl7.a_en(), ctrl7.g_en());
                 let level = usize::from(self.fifo_state() $($await)* ?.bytes);
                 let len = level.min(buffer.len()).checked_div(frame).unwrap_or(0).saturating_mul(frame);
                 let Some(window) = buffer.get_mut(..len).filter(|window| !window.is_empty()) else {

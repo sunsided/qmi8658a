@@ -335,6 +335,29 @@ fn fifo_drain_and_frames() {
     assert_eq!(imu.read_fifo(&mut buffer, &mut delay).unwrap(), 0);
 }
 
+/// Test: with both sensors disabled, `read_fifo` drains nothing, since `fifo_frames` could
+/// not decode it.
+#[test]
+fn fifo_read_with_sensors_disabled() {
+    use qmi8658a::{FifoMode, FifoSize};
+    let model = RefCell::new(Qmi8658aModel::new());
+    let mut imu = Qmi8658a::new(FakeI2c::new(&model));
+    let mut delay = FakeDelay::new(&model);
+    imu.init(&mut delay).unwrap();
+    imu.set_fifo(FifoMode::Fifo, FifoSize::Samples16, 0)
+        .unwrap();
+    imu.set_accel(AccelFullScale::G4, AccelOdr::Hz897).unwrap();
+    imu.set_sensors(true, false).unwrap();
+    model.borrow_mut().tick(5_000);
+    imu.set_sensors(false, false).unwrap();
+    let level = imu.fifo_state().unwrap().bytes;
+    assert!(level > 0);
+
+    let mut buffer = [0; 16];
+    assert_eq!(imu.read_fifo(&mut buffer, &mut delay).unwrap(), 0);
+    assert_eq!(imu.fifo_state().unwrap().bytes, level);
+}
+
 /// Test: fifo six axis frames.
 #[test]
 fn fifo_six_axis_frames() {
