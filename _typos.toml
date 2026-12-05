@@ -1,0 +1,15 @@
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md
+[files]
+extend-exclude = [
+  "examples/**/target/**",
+  "*.lock",
+  "LICENSES/**",
+  "LICENSE-*",
+]
+
+[default.extend-words]
+# `ned`: a NorthEastDown frame in the coordinate-frame examples and tests.
+ned = "ned"
+# Project-specific words typos flags wrongly, e.g. `ser = "ser"`. Keep each entry justified.
+
+[default.extend-identifiers]
