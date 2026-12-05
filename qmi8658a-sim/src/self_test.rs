@@ -21,6 +21,7 @@ pub(crate) struct SelfTest {
 }
 
 impl SelfTest {
+    /// Creates the self-test state: idle, with the default response.
     pub fn new() -> Self {
         Self {
             running: None,
@@ -35,6 +36,7 @@ impl SelfTest {
         self.done = false;
     }
 
+    /// Whether a test finished and `aST` or `gST` is still set.
     pub fn done(&self) -> bool {
         self.done
     }
@@ -71,7 +73,7 @@ impl Qmi8658aModel {
             let hz = odr
                 .hz(false)
                 .unwrap_or(AccelOdr::Hz897.hz(false).unwrap_or(1000.0));
-            (25.0e6 / hz) as u32
+            duration_us(25.0e6 / hz)
         };
 
         self.self_test.running = Some((gyro, duration));
@@ -84,7 +86,7 @@ impl Qmi8658aModel {
         };
 
         if remaining > us {
-            self.self_test.running = Some((gyro, remaining - us));
+            self.self_test.running = Some((gyro, remaining.saturating_sub(us)));
             return;
         }
 
@@ -93,11 +95,31 @@ impl Qmi8658aModel {
         let (accel_mg, gyro_mdps) = self.self_test.response;
         // Accelerometer: 1/2^11 g per LSB (15.1). Gyroscope: 1/2^4 dps per LSB (15.2).
         let raw = if gyro {
-            gyro_mdps.map(|v| (i64::from(v) * 16 / 1000) as i16)
+            gyro_mdps.map(|v| saturate(i64::from(v).saturating_mul(16) / 1000))
         } else {
-            accel_mg.map(|v| (i64::from(v) * 2048 / 1000) as i16)
+            accel_mg.map(|v| saturate(i64::from(v).saturating_mul(2048) / 1000))
         };
 
-        self.set_le_u16s(Reg::DVX_L, &raw.map(|v| v as u16));
+        self.set_le_u16s(
+            Reg::DVX_L,
+            &raw.map(|v| u16::from_ne_bytes(v.to_ne_bytes())),
+        );
     }
+}
+
+/// Converts a duration in microseconds, as a float, to whole microseconds.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the float is a positive duration of about 100 ms, far below `u32::MAX`"
+)]
+fn duration_us(us: f32) -> u32 {
+    us as u32
+}
+
+/// Converts a raw value to `i16`, saturating.
+fn saturate(value: i64) -> i16 {
+    // The clamp makes the conversion exact.
+    i16::try_from(value.clamp(i64::from(i16::MIN), i64::from(i16::MAX))).unwrap_or_default()
 }

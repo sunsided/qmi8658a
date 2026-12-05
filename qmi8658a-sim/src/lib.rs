@@ -35,7 +35,7 @@
 //!
 //! ## Not modelled
 //!
-//! SyncSample mode and the locking mechanism, the tap and pedometer algorithms and their
+//! `SyncSample` mode and the locking mechanism, the tap and pedometer algorithms and their
 //! parameters (except `ped_sig_count`), the low-pass filters, low-power and snooze modes,
 //! power-down, turn-on times, `CTRL_CMD_COPY_USID`, `CTRL_CMD_SET_RPU` and
 //! `CTRL_CMD_AHB_CLOCK_GATING`. The bits can be written and read back, but do not change
@@ -51,7 +51,7 @@
 //!   two bytes of each 16-bit temperature, acceleration and angular rate output, so that
 //!   the high byte sits at the lower (`_L`) address. FIFO data always follows the
 //!   low-byte-first pattern of section 8.9.
-//! - **`STATUSINT` bits 0 and 1**: outside SyncSample mode they show "the same value" as
+//! - **`STATUSINT` bits 0 and 1**: outside `SyncSample` mode they show "the same value" as
 //!   INT2 and INT1 (datasheet 6.2). The model mirrors the driven pin level: with the pin
 //!   in high-Z mode (`CTRL1.INT2_EN = 0`), bit 0 stays `0`. The self-test procedure
 //!   (15.1, step 3) can be read either way.
@@ -76,8 +76,8 @@
 //! - **FIFO flags**: `FIFO_OVFLOW` is set when data is dropped and cleared only by
 //!   `CTRL_CMD_RST_FIFO` and reset. `FIFO_DATA` reads `0` outside read mode. The FIFO
 //!   interrupt follows `FIFO_WTM`.
-//! - **`STATUS1`**: the datasheet only says that reading it clears the WoM bit (12.4). The
-//!   model clears the tap, WoM and pedometer bits on read, and recomputes the any-,
+//! - **`STATUS1`**: the datasheet only says that reading it clears the `WoM` bit (12.4). The
+//!   model clears the tap, `WoM` and pedometer bits on read, and recomputes the any-,
 //!   no- and significant-motion bits on every accelerometer sample from the current state.
 //! - **Engine configuration**: sections 9.4, 10.3 and 11.2 say to configure "when
 //!   accelerometer and gyroscope are disabled". The model ignores configuration commands
@@ -144,8 +144,11 @@ const WRITABLE: &[u8] = &[
 /// A behavioral model of the QMI8658A.
 #[derive(Debug, Clone)]
 pub struct Qmi8658aModel {
+    /// The register file, indexed by register address.
     regs: [u8; 256],
+    /// The 7-bit I²C address.
     address: u8,
+    /// The address of the register that the next byte of a transfer reaches.
     pointer: u8,
     /// `true` until the first byte of a write transaction set the register pointer.
     expect_pointer: bool,
@@ -163,9 +166,11 @@ pub struct Qmi8658aModel {
     drdy: bool,
     /// The last raw accelerometer and gyroscope outputs, for FIFO frames.
     last_accel: [i16; 3],
+    /// The last raw gyroscope output, for FIFO frames.
     last_gyro: [i16; 3],
     /// The accumulated host delta offsets, in mg and mdps.
     accel_offset_mg: [i32; 3],
+    /// The accumulated host delta offsets of the gyroscope, in mdps.
     gyro_offset_mdps: [i32; 3],
     /// The gyroscope gains in effect.
     gyro_gains: [u16; 3],
@@ -173,12 +178,16 @@ pub struct Qmi8658aModel {
     cod_status: Option<u8>,
     /// A CTRL9 command in progress, and the time it still takes.
     ctrl9: Option<(Ctrl9Command, u32)>,
+    /// The FIFO.
     fifo: Fifo,
+    /// The motion engines.
     engines: Engines,
+    /// The self-test.
     self_test: SelfTest,
     /// Converts the nanoseconds of [`fake_bus::Clock`] to the whole microseconds of
     /// [`Self::tick`].
     ticks: fake_bus::Micros,
+    /// The phase of the SPI transfer in progress.
     spi: SpiState,
 }
 
@@ -190,27 +199,29 @@ impl Default for Qmi8658aModel {
 
 impl Qmi8658aModel {
     /// Creates a model at [`DEFAULT_DEVICE_ADDRESS`] (`SA0` high), freshly out of power-on reset.
+    #[must_use]
     pub fn new() -> Self {
         Self::with_address(DEFAULT_DEVICE_ADDRESS)
     }
 
     /// Creates a model at the specified 7-bit I²C address, freshly out of power-on reset.
+    #[must_use]
     pub fn with_address(address: u8) -> Self {
         let mut model = Self {
             regs: [0; 256],
             address,
             pointer: 0,
             expect_pointer: false,
-            acceleration_mg: [0; 3],
-            angular_rate_mdps: [0; 3],
+            acceleration_mg: [0_i32; 3],
+            angular_rate_mdps: [0_i32; 3],
             temperature: 0,
             accel_elapsed_ns: 0,
             gyro_elapsed_ns: 0,
             drdy: false,
             last_accel: [0; 3],
             last_gyro: [0; 3],
-            accel_offset_mg: [0; 3],
-            gyro_offset_mdps: [0; 3],
+            accel_offset_mg: [0_i32; 3],
+            gyro_offset_mdps: [0_i32; 3],
             gyro_gains: [0; 3],
             cod_status: None,
             ctrl9: None,
@@ -238,8 +249,8 @@ impl Qmi8658aModel {
         self.accel_elapsed_ns = 0;
         self.gyro_elapsed_ns = 0;
         self.drdy = false;
-        self.accel_offset_mg = [0; 3];
-        self.gyro_offset_mdps = [0; 3];
+        self.accel_offset_mg = [0_i32; 3];
+        self.gyro_offset_mdps = [0_i32; 3];
         self.gyro_gains = [0; 3];
         self.ctrl9 = None;
         self.fifo = Fifo::new();
@@ -248,13 +259,15 @@ impl Qmi8658aModel {
     }
 
     /// The 7-bit I²C address of the model.
+    #[must_use]
     pub fn address(&self) -> u8 {
         self.address
     }
 
     /// Reads a register directly, bypassing the bus and its side effects.
+    #[must_use]
     pub fn register(&self, reg: Reg) -> u8 {
-        self.regs[usize::from(reg.addr())]
+        self.peek(reg.addr())
     }
 
     /// Sets the acceleration seen by the sensor, in mg.
@@ -283,21 +296,25 @@ impl Qmi8658aModel {
 
     /// The gyroscope gains in effect, for X, Y and Z: `0` after reset,
     /// [`MODEL_GYRO_GAINS`] after calibration-on-demand, or the applied gains.
+    #[must_use]
     pub fn gyro_gains(&self) -> [u16; 3] {
         self.gyro_gains
     }
 
     /// The accumulated host delta offsets: acceleration in mg and angular rate in mdps.
+    #[must_use]
     pub fn offsets(&self) -> ([i32; 3], [i32; 3]) {
         (self.accel_offset_mg, self.gyro_offset_mdps)
     }
 
     /// The level of the INT1 pin, if its output is enabled.
+    #[must_use]
     pub fn int1_pin(&self) -> bool {
         self.ctrl1().int1_en() && self.int_line(false)
     }
 
     /// The level of the INT2 pin, if its output is enabled.
+    #[must_use]
     pub fn int2_pin(&self) -> bool {
         self.ctrl1().int2_en() && self.int_line(true)
     }
@@ -328,7 +345,7 @@ impl Qmi8658aModel {
         self.tick_ctrl9(us);
         self.self_test_tick(us);
         let ctrl7 = Ctrl7::from(self.register(Reg::CTRL7));
-        let ns = u64::from(us) * 1_000;
+        let ns = u64::from(us).saturating_mul(1_000);
         let gyro_runs = ctrl7.g_en() && !ctrl7.g_sn();
 
         let accel_hz = Ctrl2::from(self.register(Reg::CTRL2))
@@ -350,44 +367,84 @@ impl Qmi8658aModel {
 
     /// Adds `ns` to `elapsed` and returns the number of whole sample periods that passed.
     fn due(elapsed: &mut u64, ns: u64, hz: f32) -> u64 {
-        let period = (1.0e9 / hz) as u64;
-        *elapsed += ns;
-        let samples = *elapsed / period;
-        *elapsed %= period;
+        let period = period_ns(hz);
+        *elapsed = elapsed.saturating_add(ns);
+        let samples = elapsed.checked_div(period).unwrap_or_default();
+        *elapsed = elapsed.checked_rem(period).unwrap_or_default();
         samples
     }
 
+    /// Returns `CTRL1`.
     fn ctrl1(&self) -> Ctrl1 {
         Ctrl1::from(self.register(Reg::CTRL1))
     }
 
+    /// Returns `CTRL7`.
     fn ctrl7(&self) -> Ctrl7 {
         Ctrl7::from(self.register(Reg::CTRL7))
     }
 
+    /// Sets a register directly, bypassing the bus.
     fn set(&mut self, reg: Reg, value: u8) {
-        self.regs[usize::from(reg.addr())] = value;
+        self.poke(reg.addr(), value);
+    }
+
+    /// Reads the register at an address. Every `u8` is an address of the register file.
+    fn peek(&self, addr: u8) -> u8 {
+        self.regs
+            .get(usize::from(addr))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Writes the register at an address. Every `u8` is an address of the register file.
+    fn poke(&mut self, addr: u8, value: u8) {
+        if let Some(register) = self.regs.get_mut(usize::from(addr)) {
+            *register = value;
+        }
+    }
+
+    /// Reads `N` consecutive registers from `start`. Addresses past the register file read 0.
+    fn peek_bytes<const N: usize>(&self, start: Reg) -> [u8; N] {
+        let mut bytes = [0_u8; N];
+        let mut addr = start.addr();
+        for byte in &mut bytes {
+            *byte = self.peek(addr);
+            addr = addr.wrapping_add(1);
+        }
+
+        bytes
+    }
+
+    /// Writes bytes to consecutive registers from `start`.
+    fn poke_bytes(&mut self, start: Reg, bytes: &[u8]) {
+        let mut addr = start.addr();
+        for &byte in bytes {
+            self.poke(addr, byte);
+            addr = addr.wrapping_add(1);
+        }
     }
 
     /// Reads a little-endian 16-bit value from a register pair.
     fn get_u16(&self, low: Reg) -> u16 {
-        let addr = usize::from(low.addr());
-        u16::from_le_bytes([self.regs[addr], self.regs[addr + 1]])
+        u16::from_le_bytes(self.peek_bytes(low))
     }
 
     /// Writes little-endian 16-bit values to consecutive register pairs.
     fn set_le_u16s(&mut self, low: Reg, values: &[u16]) {
-        let mut addr = usize::from(low.addr());
+        let mut addr = low.addr();
         for value in values {
-            self.regs[addr..addr + 2].copy_from_slice(&value.to_le_bytes());
-            addr += 2;
+            for byte in value.to_le_bytes() {
+                self.poke(addr, byte);
+                addr = addr.wrapping_add(1);
+            }
         }
     }
 
     /// Writes 16-bit values to consecutive register pairs, in the byte order of `CTRL1.BE`.
     fn set_i16s(&mut self, low: Reg, values: &[i16]) {
         let be = self.ctrl1().be();
-        let mut addr = usize::from(low.addr());
+        let mut addr = low.addr();
         for value in values {
             let bytes = if be {
                 value.to_be_bytes()
@@ -395,50 +452,55 @@ impl Qmi8658aModel {
                 value.to_le_bytes()
             };
 
-            self.regs[addr..addr + 2].copy_from_slice(&bytes);
-            addr += 2;
+            for byte in bytes {
+                self.poke(addr, byte);
+                addr = addr.wrapping_add(1);
+            }
         }
     }
 
     /// Converts physical values in milli-units to raw outputs, saturating.
     fn to_raw(milli: [i32; 3], lsb_per_unit: i64) -> [i16; 3] {
-        milli.map(|v| {
-            (i64::from(v) * lsb_per_unit / 1000).clamp(i64::from(i16::MIN), i64::from(i16::MAX))
-                as i16
+        milli.map(|value| {
+            let raw = i64::from(value).saturating_mul(lsb_per_unit) / 1000;
+
+            // The clamp makes the conversion exact.
+            i16::try_from(raw.clamp(i64::from(i16::MIN), i64::from(i16::MAX))).unwrap_or_default()
         })
     }
 
     /// The acceleration after the host delta offset, in mg.
     fn measured_acceleration_mg(&self) -> [i32; 3] {
-        core::array::from_fn(|i| self.acceleration_mg[i] - self.accel_offset_mg[i])
+        subtract(self.acceleration_mg, self.accel_offset_mg)
     }
 
+    /// Takes an accelerometer sample: updates the outputs, the engines and the FIFO.
     fn sample_accel(&mut self, count_timestamp: bool) {
         let scale = Ctrl2::from(self.register(Reg::CTRL2)).a_fs();
         let mg = self.measured_acceleration_mg();
-        let raw = Self::to_raw(mg, scale.lsb_per_g() as i64);
+        let raw = Self::to_raw(mg, whole(scale.lsb_per_g()));
         self.last_accel = raw;
         self.set_i16s(Reg::AX_L, &raw);
         self.engines_sample(mg);
         if !self.ctrl7().g_en() {
-            self.fifo_push(&raw, None);
+            self.fifo_push(raw, None);
         }
 
         self.finish_sample(0b01, count_timestamp);
     }
 
+    /// Takes a gyroscope sample: updates the outputs and the FIFO.
     fn sample_gyro(&mut self, with_accel: bool) {
         let scale = Ctrl3::from(self.register(Reg::CTRL3)).g_fs();
-        let mdps: [i32; 3] =
-            core::array::from_fn(|i| self.angular_rate_mdps[i] - self.gyro_offset_mdps[i]);
-        let raw = Self::to_raw(mdps, scale.lsb_per_dps() as i64);
+        let mdps = subtract(self.angular_rate_mdps, self.gyro_offset_mdps);
+        let raw = Self::to_raw(mdps, whole(scale.lsb_per_dps()));
         self.last_gyro = raw;
         self.set_i16s(Reg::GX_L, &raw);
         if with_accel {
             let accel = self.last_accel;
-            self.fifo_push(&accel, Some(&raw));
+            self.fifo_push(accel, Some(raw));
         } else {
-            self.fifo_push(&raw, None);
+            self.fifo_push(raw, None);
         }
 
         self.finish_sample(0b10, true);
@@ -451,11 +513,10 @@ impl Qmi8658aModel {
         self.set(Reg::STATUS0, status0);
 
         if count_timestamp {
-            let addr = usize::from(Reg::TIMESTAMP_LOW.addr());
-            let mut bytes = [0; 4];
-            bytes[..3].copy_from_slice(&self.regs[addr..addr + 3]);
-            let next = (u32::from_le_bytes(bytes) + 1) & 0xFF_FFFF;
-            self.regs[addr..addr + 3].copy_from_slice(&next.to_le_bytes()[..3]);
+            let [low, mid, high] = self.peek_bytes(Reg::TIMESTAMP_LOW);
+            let next = u32::from_le_bytes([low, mid, high, 0]).wrapping_add(1) & 0xFF_FFFF;
+            let [low, mid, high, _] = next.to_le_bytes();
+            self.poke_bytes(Reg::TIMESTAMP_LOW, &[low, mid, high]);
         }
 
         if !self.fifo_enabled() && !self.ctrl7().drdy_dis() {
@@ -483,10 +544,7 @@ impl Qmi8658aModel {
 
     /// The eight CAL registers, `CAL1_L` to `CAL4_H`.
     fn cal(&self) -> [u8; 8] {
-        let addr = usize::from(Reg::CAL1_L.addr());
-        self.regs[addr..addr + 8]
-            .try_into()
-            .expect("eight CAL registers")
+        self.peek_bytes(Reg::CAL1_L)
     }
 
     /// Starts a CTRL9 command, or ends the handshake on `CTRL_CMD_ACK`.
@@ -514,7 +572,7 @@ impl Qmi8658aModel {
         };
 
         if remaining > us {
-            self.ctrl9 = Some((command, remaining - us));
+            self.ctrl9 = Some((command, remaining.saturating_sub(us)));
             return;
         }
 
@@ -537,19 +595,19 @@ impl Qmi8658aModel {
             Ctrl9Command::ConfigureMotion if sensors_off => self.engines.configure_motion(cal),
             Ctrl9Command::ConfigureTap if sensors_off => self.engines.configure_tap(cal),
             Ctrl9Command::ConfigurePedometer if sensors_off => {
-                self.engines.configure_pedometer(cal)
+                self.engines.configure_pedometer(cal);
             }
             Ctrl9Command::ResetPedometer => self.set_step_count(0),
             Ctrl9Command::AccelHostDeltaOffset => {
-                for (axis, offset) in self.accel_offset_mg.iter_mut().enumerate() {
-                    let raw = i16::from_le_bytes([cal[2 * axis], cal[2 * axis + 1]]);
-                    *offset += i32::from(raw) * 1000 / 4096;
+                for (offset, raw) in self.accel_offset_mg.iter_mut().zip(cal_words(cal)) {
+                    *offset =
+                        offset.saturating_add(i32::from(raw).saturating_mul(1_000_i32) / 4_096_i32);
                 }
             }
             Ctrl9Command::GyroHostDeltaOffset => {
-                for (axis, offset) in self.gyro_offset_mdps.iter_mut().enumerate() {
-                    let raw = i16::from_le_bytes([cal[2 * axis], cal[2 * axis + 1]]);
-                    *offset += i32::from(raw) * 1000 / 32;
+                for (offset, raw) in self.gyro_offset_mdps.iter_mut().zip(cal_words(cal)) {
+                    *offset =
+                        offset.saturating_add(i32::from(raw).saturating_mul(1_000_i32) / 32_i32);
                 }
             }
             Ctrl9Command::OnDemandCalibration => {
@@ -572,6 +630,7 @@ impl Qmi8658aModel {
         }
     }
 
+    /// Writes a register through the bus, with the side effects of the register.
     fn write_register(&mut self, addr: u8, value: u8) {
         if addr == Reg::RESET.addr() {
             if value == SOFT_RESET_COMMAND {
@@ -585,11 +644,11 @@ impl Qmi8658aModel {
             return;
         }
 
-        let previous = self.regs[usize::from(addr)];
-        self.regs[usize::from(addr)] = value;
+        let previous = self.peek(addr);
+        self.poke(addr, value);
         match addr {
             a if a == Reg::CTRL2.addr() || a == Reg::CTRL3.addr() => {
-                self.self_test_write(addr, previous, value)
+                self.self_test_write(addr, previous, value);
             }
             a if a == Reg::CTRL8.addr() => {
                 // Setting Pedo_EN from 0 resets the step count (datasheet 11.6).
@@ -599,7 +658,7 @@ impl Qmi8658aModel {
             }
             a if a == Reg::CTRL9.addr() => self.start_ctrl9(Ctrl9Command::from_bits(value)),
             a if a == Reg::FIFO_CTRL.addr() || a == Reg::FIFO_WTM_TH.addr() => {
-                self.fifo_update_registers()
+                self.fifo_update_registers();
             }
             _ => {}
         }
@@ -632,7 +691,7 @@ impl Qmi8658aModel {
             a if a == Reg::STATUS1.addr() => self.read_status1(),
             a if a == Reg::FIFO_DATA.addr() => self.fifo_read(),
             a if a == Reg::RESET.addr() => 0,
-            a => self.regs[usize::from(a)],
+            a => self.peek(a),
         };
 
         self.advance();
@@ -700,6 +759,48 @@ impl Qmi8658aModel {
     }
 }
 
+/// Returns the period of a sample rate in nanoseconds, at least 1.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the rates are positive and below 10 kHz, so the period is a small positive integer"
+)]
+fn period_ns(hz: f32) -> u64 {
+    ((1.0e9 / hz) as u64).max(1)
+}
+
+/// Returns the whole part of a sensitivity.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "the sensitivities are exact powers of two between 16 and 16384"
+)]
+fn whole(value: f32) -> i64 {
+    value as i64
+}
+
+/// Subtracts per axis, saturating.
+fn subtract(value: [i32; 3], offset: [i32; 3]) -> [i32; 3] {
+    let [x, y, z] = value;
+    let [offset_x, offset_y, offset_z] = offset;
+    [
+        x.saturating_sub(offset_x),
+        y.saturating_sub(offset_y),
+        z.saturating_sub(offset_z),
+    ]
+}
+
+/// Decodes the three little-endian 16-bit words in the first six bytes of the CAL registers.
+fn cal_words(cal: [u8; 8]) -> [i16; 3] {
+    let [x0, x1, y0, y1, z0, z1, _, _] = cal;
+    [
+        i16::from_le_bytes([x0, x1]),
+        i16::from_le_bytes([y0, y1]),
+        i16::from_le_bytes([z0, z1]),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -719,6 +820,7 @@ mod tests {
         write(model, &[0x02, 0x40]);
     }
 
+    /// Test: power on state.
     #[test]
     fn power_on_state() {
         let mut model = Qmi8658aModel::new();
@@ -728,6 +830,7 @@ mod tests {
         assert_eq!(read::<1>(&mut model, 0x4D), [0x80]);
     }
 
+    /// Test: burst without auto increment repeats the register.
     #[test]
     fn burst_without_auto_increment_repeats_the_register() {
         let mut model = Qmi8658aModel::new();
@@ -736,6 +839,7 @@ mod tests {
         assert_eq!(read::<3>(&mut model, 0x00), [0x05, MODEL_REVISION_ID, 0x40]);
     }
 
+    /// Test: soft reset.
     #[test]
     fn soft_reset() {
         let mut model = Qmi8658aModel::new();
@@ -748,6 +852,7 @@ mod tests {
         assert_eq!(model.register(Reg::CTRL1), 0x20);
     }
 
+    /// Test: read only registers ignore writes.
     #[test]
     fn read_only_registers_ignore_writes() {
         let mut model = Qmi8658aModel::new();
@@ -758,12 +863,13 @@ mod tests {
         assert_eq!(read::<1>(&mut model, 0x60), [0]);
     }
 
+    /// Test: six dof sampling.
     #[test]
     fn six_dof_sampling() {
         let mut model = Qmi8658aModel::new();
         configure_interface(&mut model);
-        model.set_acceleration_mg([1000, -500, 0]);
-        model.set_angular_rate_mdps([-90_000, 0, 1_500]);
+        model.set_acceleration_mg([1_000_i32, -500_i32, 0_i32]);
+        model.set_angular_rate_mdps([-90_000_i32, 0_i32, 1_500_i32]);
         model.set_temperature(25 * 256 + 128);
         // ±8 g at 56.05 Hz, ±512 dps at 56.05 Hz, both enabled.
         write(&mut model, &[0x03, 0x27]);
@@ -787,6 +893,7 @@ mod tests {
         assert_eq!(read::<3>(&mut model, 0x30), [1, 0, 0]);
     }
 
+    /// Test: accel only uses the oscillator rate.
     #[test]
     fn accel_only_uses_the_oscillator_rate() {
         let mut model = Qmi8658aModel::new();
@@ -800,11 +907,12 @@ mod tests {
         assert_eq!(model.register(Reg::TIMESTAMP_LOW), 1);
     }
 
+    /// Test: outputs saturate.
     #[test]
     fn outputs_saturate() {
         let mut model = Qmi8658aModel::new();
         configure_interface(&mut model);
-        model.set_acceleration_mg([3000, -3000, 0]);
+        model.set_acceleration_mg([3_000_i32, -3_000_i32, 0_i32]);
         // ±2 g at 1 kHz, accelerometer only.
         write(&mut model, &[0x03, 0x03]);
         write(&mut model, &[0x08, 0x01]);
@@ -812,10 +920,11 @@ mod tests {
         assert_eq!(read::<4>(&mut model, 0x35), [0xFF, 0x7F, 0x00, 0x80]);
     }
 
+    /// Test: big endian by default.
     #[test]
     fn big_endian_by_default() {
         let mut model = Qmi8658aModel::new();
-        model.set_acceleration_mg([0, 0, 1000]);
+        model.set_acceleration_mg([0_i32, 0_i32, 1_000_i32]);
         write(&mut model, &[0x03, 0x03]);
         write(&mut model, &[0x08, 0x01]);
         model.tick(1_000);
@@ -824,6 +933,7 @@ mod tests {
         assert_eq!(model.register(Reg::AZ_H), 0x00);
     }
 
+    /// Test: drdy on int2 and statusint.
     #[test]
     fn drdy_on_int2_and_statusint() {
         let mut model = Qmi8658aModel::new();
@@ -848,6 +958,7 @@ mod tests {
         assert!(!model.int1_pin());
     }
 
+    /// Test: ctrl9 handshake.
     #[test]
     fn ctrl9_handshake() {
         let mut model = Qmi8658aModel::new();
@@ -868,6 +979,7 @@ mod tests {
         write(model, &[0x0A, 0x00]);
     }
 
+    /// Test: ctrl9 handshake on int1.
     #[test]
     fn ctrl9_handshake_on_int1() {
         let mut model = Qmi8658aModel::new();
@@ -883,11 +995,12 @@ mod tests {
         assert_eq!(read::<1>(&mut model, 0x2D), [0x80]);
     }
 
+    /// Test: fifo fills and drains.
     #[test]
     fn fifo_fills_and_drains() {
         let mut model = Qmi8658aModel::new();
         configure_interface(&mut model);
-        model.set_acceleration_mg([1000, 0, -1000]);
+        model.set_acceleration_mg([1_000_i32, 0_i32, -1_000_i32]);
         // Watermark 2 samples, FIFO mode, 16 samples, accelerometer only at 1 kHz.
         write(&mut model, &[0x13, 2]);
         write(&mut model, &[0x14, 0x01]);
@@ -915,6 +1028,7 @@ mod tests {
         assert!(!model.int2_pin());
     }
 
+    /// Test: fifo read mode drops new data.
     #[test]
     fn fifo_read_mode_drops_new_data() {
         let mut model = Qmi8658aModel::new();
@@ -928,6 +1042,7 @@ mod tests {
         assert_eq!(model.register(Reg::FIFO_SMPL_CNT), 3);
     }
 
+    /// Test: fifo full overflow and stream.
     #[test]
     fn fifo_full_overflow_and_stream() {
         let mut model = Qmi8658aModel::new();
@@ -946,7 +1061,7 @@ mod tests {
 
         // Stream mode keeps the newest samples.
         write(&mut model, &[0x14, 0x02]);
-        model.set_angular_rate_mdps([0, 0, 1_000]);
+        model.set_angular_rate_mdps([0_i32, 0_i32, 1_000_i32]);
         model.tick(20_000);
         assert_eq!(model.register(Reg::FIFO_STATUS), 0xB0);
         write(&mut model, &[0x14, 0x82]);
@@ -954,6 +1069,7 @@ mod tests {
         assert_eq!(read::<12>(&mut model, 0x17)[10..], [0x00, 0x08]);
     }
 
+    /// Test: any and no motion.
     #[test]
     fn any_and_no_motion() {
         let mut model = Qmi8658aModel::new();
@@ -967,8 +1083,8 @@ mod tests {
         // Accelerometer on, DRDY off.
         write(&mut model, &[0x08, 0x21]);
 
-        for x in [0, 600, 0, 600] {
-            model.set_acceleration_mg([x, 0, 0]);
+        for x in [0_i32, 600_i32, 0_i32, 600_i32] {
+            model.set_acceleration_mg([x, 0_i32, 0_i32]);
             model.tick(1_000);
         }
         assert_eq!(model.register(Reg::STATUS1), 0x20);
@@ -980,6 +1096,7 @@ mod tests {
         assert!(model.int1_pin() && !model.int2_pin());
     }
 
+    /// Test: engine configuration needs sensors off.
     #[test]
     fn engine_configuration_needs_sensors_off() {
         let mut model = Qmi8658aModel::new();
@@ -991,6 +1108,7 @@ mod tests {
         assert_eq!(model.tap_parameters()[0], [1, 2, 3, 4, 5, 6, 7, 0x01]);
     }
 
+    /// Test: significant motion.
     #[test]
     fn significant_motion() {
         let mut model = Qmi8658aModel::new();
@@ -1001,8 +1119,8 @@ mod tests {
         write(&mut model, &[0x09, 0x0E]);
         write(&mut model, &[0x03, 0x03]);
         write(&mut model, &[0x08, 0x01]);
-        for x in [0, 600, 600, 600, 0] {
-            model.set_acceleration_mg([x, 0, 0]);
+        for x in [0_i32, 600_i32, 600_i32, 600_i32, 0_i32] {
+            model.set_acceleration_mg([x, 0_i32, 0_i32]);
             model.tick(1_000);
         }
         assert_eq!(model.register(Reg::STATUS1) & 0x80, 0x80);
@@ -1010,6 +1128,7 @@ mod tests {
         assert_eq!(model.register(Reg::STATUS1) & 0x80, 0x00);
     }
 
+    /// Test: wake on motion.
     #[test]
     fn wake_on_motion() {
         let mut model = Qmi8658aModel::new();
@@ -1019,10 +1138,10 @@ mod tests {
         write(&mut model, &[0x03, 0x0F]);
         write(&mut model, &[0x08, 0x01]);
         assert!(model.int2_pin());
-        model.set_acceleration_mg([0, 500, 0]);
+        model.set_acceleration_mg([0_i32, 500_i32, 0_i32]);
         model.tick(1_000_000);
         assert!(model.int2_pin());
-        model.set_acceleration_mg([0, 0, 0]);
+        model.set_acceleration_mg([0_i32, 0_i32, 0_i32]);
         model.tick(334_000);
         assert!(!model.int2_pin());
         assert_eq!(read::<1>(&mut model, 0x2F), [0x04]);
@@ -1035,6 +1154,7 @@ mod tests {
         assert!(!model.int2_pin());
     }
 
+    /// Test: tap and pedometer.
     #[test]
     fn tap_and_pedometer() {
         let mut model = Qmi8658aModel::new();
@@ -1061,12 +1181,16 @@ mod tests {
         assert_eq!(read::<3>(&mut model, 0x5A), [0, 0, 0]);
     }
 
+    /// Test: self test.
     #[test]
     fn self_test() {
         let mut model = Qmi8658aModel::new();
         configure_interface(&mut model);
         write(&mut model, &[0x02, 0x50]);
-        model.set_self_test_response([300, -300, 100], [400_000, 0, -1_000]);
+        model.set_self_test_response(
+            [300_i32, -300_i32, 100_i32],
+            [400_000_i32, 0_i32, -1_000_i32],
+        );
         // Accelerometer at 1 kHz: 25 ms.
         write(&mut model, &[0x03, 0x83]);
         model.tick(24_000);
@@ -1085,6 +1209,7 @@ mod tests {
         assert_eq!(read::<6>(&mut model, 0x51), [0x00, 0x19, 0, 0, 0xF0, 0xFF]);
     }
 
+    /// Test: calibration on demand.
     #[test]
     fn calibration_on_demand() {
         let mut model = Qmi8658aModel::new();
@@ -1108,6 +1233,7 @@ mod tests {
         assert_eq!(read::<1>(&mut model, 0x46), [0x03]);
     }
 
+    /// Test: host delta offsets.
     #[test]
     fn host_delta_offsets() {
         let mut model = Qmi8658aModel::new();
@@ -1115,8 +1241,11 @@ mod tests {
         command(&mut model, [0x00, 0x08, 0, 0, 0, 0, 0, 0], 0x09);
         command(&mut model, [0, 0, 0, 0, 32, 0, 0, 0], 0x0A);
         command(&mut model, [0, 0, 0, 0, 32, 0, 0, 0], 0x0A);
-        assert_eq!(model.offsets(), ([500, 0, 0], [0, 0, 2_000]));
-        model.set_acceleration_mg([1000, 0, 0]);
+        assert_eq!(
+            model.offsets(),
+            ([500_i32, 0_i32, 0_i32], [0_i32, 0_i32, 2_000_i32])
+        );
+        model.set_acceleration_mg([1_000_i32, 0_i32, 0_i32]);
         write(&mut model, &[0x03, 0x03]);
         write(&mut model, &[0x08, 0x01]);
         model.tick(1_000);

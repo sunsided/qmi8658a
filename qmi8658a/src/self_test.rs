@@ -22,11 +22,13 @@ pub struct AccelSelfTest {
 
 impl AccelSelfTest {
     /// The response in mg.
+    #[must_use]
     pub fn milli_g(&self) -> [f32; 3] {
         self.raw.map(|v| f32::from(v) * 1000.0 / 2048.0)
     }
 
     /// Whether every axis responded with more than [`ACCEL_SELF_TEST_MIN_MG`].
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.milli_g()
             .iter()
@@ -44,11 +46,13 @@ pub struct GyroSelfTest {
 
 impl GyroSelfTest {
     /// The response in degrees per second.
+    #[must_use]
     pub fn degrees_per_second(&self) -> [f32; 3] {
         self.raw.map(|v| f32::from(v) / 16.0)
     }
 
     /// Whether every axis responded with more than [`GYRO_SELF_TEST_MIN_DPS`].
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.degrees_per_second()
             .iter()
@@ -60,6 +64,7 @@ impl GyroSelfTest {
 mod tests {
     use super::*;
 
+    /// Test: limits.
     #[test]
     fn limits() {
         let accel = AccelSelfTest {

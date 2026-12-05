@@ -1,6 +1,6 @@
 # QST QMI8658A 6-Axis IMU
 
-[![Build Status](https://github.com/sunsided/qmi8658a/workflows/Rust/badge.svg)](https://github.com/sunsided/qmi8658a/actions)
+[![Build Status](https://github.com/sunsided/qmi8658a/actions/workflows/ci.yml/badge.svg)](https://github.com/sunsided/qmi8658a/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/sunsided/qmi8658a/graph/badge.svg)](https://codecov.io/gh/sunsided/qmi8658a)
 
 > Platform-agnostic Rust support for the QST QMI8658A 6-axis IMU (accelerometer and gyroscope).
@@ -10,9 +10,9 @@
 
 | Crate                                      | Description                                                 |
 |--------------------------------------------|-------------------------------------------------------------|
-| [`qmi8658a-registers`](qmi8658a-registers) | A typed map of the QMI8658A's I²C/SPI registers.            |
-| [`qmi8658a`](qmi8658a)                     | An `embedded-hal` 1.0 I²C/SPI driver (blocking and async).  |
-| [`qmi8658a-sim`](qmi8658a-sim)             | A behavioral model of the chip for tests and emulation.     |
+| [`qmi8658a-registers`](https://github.com/sunsided/qmi8658a/tree/main/qmi8658a-registers) | A typed map of the QMI8658A's I²C/SPI registers.            |
+| [`qmi8658a`](https://github.com/sunsided/qmi8658a/tree/main/qmi8658a)                     | An `embedded-hal` 1.0 I²C/SPI driver (blocking and async).  |
+| [`qmi8658a-sim`](https://github.com/sunsided/qmi8658a/tree/main/qmi8658a-sim)             | A behavioral model of the chip for tests and emulation.     |
 
 The register map and the driver follow the QMI8658A datasheet (document 13-52-25, Rev A).
 No code was taken from other QMI8658 drivers. The crate name `qmi8658` belongs to an
@@ -22,7 +22,7 @@ unrelated project.
 
 The behavioral model in `qmi8658a-sim` is used both as a fake I²C bus and SPI device in
 host tests and as a [Wokwi](https://wokwi.com) custom chip (`sim/wokwi-chip`). Example
-firmware in [`examples/esp32c3`](examples/esp32c3) runs against the emulated chip using
+firmware in [`examples/esp32c3`](https://github.com/sunsided/qmi8658a/tree/main/examples/esp32c3) runs against the emulated chip using
 `wokwi-cli`. The model's assumptions about what the datasheet leaves open are listed in
 its crate documentation and under [Gaps and contradictions](#gaps-and-contradictions).
 
@@ -42,7 +42,7 @@ latest release version written without the tag's `v` (`@v0.1.1` fails to load):
 This works on [wokwi.com](https://wokwi.com), in the Wokwi VS Code extension and with
 `wokwi-cli`; nothing needs to be built.
 
-For a browser demo, [`examples/arduino-esp32c3`](examples/arduino-esp32c3/README.md) has an
+For a browser demo, [`examples/arduino-esp32c3`](https://github.com/sunsided/qmi8658a/blob/main/examples/arduino-esp32c3/README.md) has an
 Arduino sketch and `diagram.json` to paste into a new wokwi.com project.
 
 ### Run the example locally
@@ -54,8 +54,8 @@ Needs [`wokwi-cli`](https://docs.wokwi.com/wokwi-ci/cli-installation) and a
 task wokwi:test
 ```
 
-[`sim/wokwi-chip`](sim/wokwi-chip/README.md) describes building the chip and its pins;
-[`examples/esp32c3`](examples/esp32c3/README.md) the wiring and the scenario.
+[`sim/wokwi-chip`](https://github.com/sunsided/qmi8658a/blob/main/sim/wokwi-chip/README.md) describes building the chip and its pins;
+[`examples/esp32c3`](https://github.com/sunsided/qmi8658a/blob/main/examples/esp32c3/README.md) the wiring and the scenario.
 
 ## Datasheet notes
 
@@ -147,23 +147,16 @@ abbreviated DS below.
 
 ## Releasing
 
-Both crates share one version. From `main`, with the changes listed under
-`## [Unreleased]` in each crate's `CHANGELOG.md`:
-
-```sh
-cargo release <patch|minor|major>            # dry run
-cargo release <patch|minor|major> --execute
-```
-
-This commits `Release X.Y.Z` and pushes the tag `vX.Y.Z`. The tag runs the release workflow,
-which publishes `qmi8658a-registers` and `qmi8658a` to crates.io via
+[release-plz](https://release-plz.dev/) does the releases (see
+[CONTRIBUTING.md](https://github.com/sunsided/qmi8658a/blob/main/CONTRIBUTING.md)). Each merge to
+`main` updates a release PR. Merging it tags the changed crates (`qmi8658a-registers-vX.Y.Z`,
+`vX.Y.Z` for `qmi8658a`) and creates the GitHub Releases. Each tag runs the publish workflow, which
+publishes the crate to crates.io via
 [trusted publishing](https://crates.io/docs/trusted-publishing) (no API token in the
-repository) and then creates a GitHub Release named `X.Y.Z` with the changelog sections
-as notes. The first version of each crate has to be published by hand, because trusted
-publishing can only be configured for an existing crate.
+repository).
 
-Each GitHub Release carries the packaged `.crate` files and the Wokwi chip as `chip.zip`,
-all with [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
+The GitHub Release of `qmi8658a` also carries the Wokwi chip as `chip.zip`, with a
+[build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
 
 ```sh
 gh attestation verify chip.zip -R sunsided/qmi8658a
@@ -179,9 +172,9 @@ Copyright © 2026 Markus Mayer
 
 Triple licensed under your choice of either of:
 
-- European Union Public Licence, Version 1.2, ([LICENSE-EUPL](LICENSE-EUPL)
+- European Union Public Licence, Version 1.2, ([LICENSE-EUPL](https://github.com/sunsided/qmi8658a/blob/main/LICENSE-EUPL)
   or https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12)
-- Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or http://www.apache.org/licenses/LICENSE-2.0)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or http://opensource.org/licenses/MIT)
+- Apache License, Version 2.0, ([LICENSE-APACHE](https://github.com/sunsided/qmi8658a/blob/main/LICENSE-APACHE) or http://www.apache.org/licenses/LICENSE-2.0)
+- MIT license ([LICENSE-MIT](https://github.com/sunsided/qmi8658a/blob/main/LICENSE-MIT) or http://opensource.org/licenses/MIT)
 
 [cc]: https://contributor-covenant.org
