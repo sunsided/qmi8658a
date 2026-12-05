@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "qmi8658a"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "coordinate-frame",
  "defmt",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "qmi8658a-registers"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bitfield-struct",
  "defmt",

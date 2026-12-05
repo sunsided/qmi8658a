@@ -22,7 +22,7 @@ embedded-hal = "1.0.0"
 embedded-hal-async = "1.0.0"
 fake-bus = "0.1.0"
 hardware-registers = "0.5.0"
-qmi8658a-registers = { path = "qmi8658a-registers", version = "0.1.2" }
+qmi8658a-registers = { path = "qmi8658a-registers", version = "0.1.3" }
 qmi8658a-sim = { path = "qmi8658a-sim" }
 
 [workspace.lints.rust]
