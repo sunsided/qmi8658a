@@ -6,7 +6,7 @@ keywords = ["embedded-hal-driver", "qmi8658a", "imu", "accelerometer", "gyroscop
 readme = "README.md"
 # The tests need the unpublished sim crate.
 exclude = ["tests/"]
-version = "0.1.2"
+version = "0.2.0"
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
